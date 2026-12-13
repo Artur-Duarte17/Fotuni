@@ -1,64 +1,103 @@
 # Fotuni
 
-**momentos únicos, fáceis de encontrar.**
+**Momentos únicos, fáceis de encontrar.**
 
-Aplicação local para encontrar uma pessoa em um álbum ou recuperar fotografias visualmente parecidas. A interface é feita em Streamlit e abre no navegador; as buscas e os índices são processados neste computador.
+O Fotuni é uma aplicação local para organizar a recuperação de fotografias em álbuns. Permite buscar imagens por pessoa, usando características faciais, ou por semelhança visual da imagem inteira.
 
-## Abrir no computador de Artur
+A interface é construída com Streamlit. A indexação, os descritores e as buscas são processados localmente; fotografias e índices não são enviados a um serviço externo pela aplicação.
 
-No PowerShell:
+## Funcionalidades
+
+- Cadastro, preparação, atualização e remoção de álbuns.
+- Busca facial para localizar fotografias de uma pessoa selecionada.
+- Busca visual global para encontrar imagens parecidas com uma referência.
+- Perfil de pesquisa com fusão experimental entre busca facial e visual.
+- Resultados ordenados, paginação e visualização da localização do arquivo original.
+- Acompanhamento da preparação dos índices, com estado e diagnóstico de falhas.
+
+## Tecnologias e abordagem
+
+- Python 3.10.
+- Streamlit para a interface.
+- InsightFace com SCRFD/ArcFace para detecção e representação facial.
+- ResNet50 para descritores visuais globais.
+- NumPy para cálculo de similaridade e ranking.
+- CSV/JSON para metadados e arquivos NumPy para os índices.
+
+O Fotuni utiliza modelos previamente treinados. Ele não treina uma nova rede durante a preparação dos álbuns.
+
+## Como funciona
+
+1. O usuário cadastra um álbum e informa a pasta local das fotografias.
+2. O Fotuni prepara os índices facial e visual.
+3. Na busca, o usuário escolhe o álbum, o tipo de pesquisa e uma imagem de referência.
+4. Na busca facial, seleciona o rosto detectado que deseja localizar.
+5. A aplicação calcula a similaridade, ordena os resultados e permite percorrê-los por páginas.
+
+Os índices de cada álbum ficam separados em `outputs/collections`. A preparação não copia nem faz backup das fotografias originais. Os arquivos originais precisam continuar disponíveis no computador.
+
+## Executar localmente
+
+O ambiente de referência foi validado em **Windows 64 bits com Python 3.10**. O arquivo `requirements/experiment-gpu.lock.txt` fixa as dependências para esse ambiente, incluindo PyTorch/CUDA 12.8 e ONNX Runtime GPU.
+
+A instalação abaixo é um procedimento de referência. A documentação do ambiente informa que uma instalação limpa ainda não foi validada; GPU, driver CUDA e disponibilidade dos modelos podem exigir configuração adicional.
 
 ```powershell
-cd C:\Projeto_de_Pesquisa
-& .\laboratorio\cibir_gpu\Scripts\python.exe -m streamlit run scripts\app\streamlit_app.py --server.address 127.0.0.1
+git clone https://github.com/Artur-Duarte17/Fotuni.git
+cd Fotuni
+
+python -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install -r requirements\experiment-gpu.lock.txt
+& .\.venv\Scripts\python.exe -m streamlit run scripts\app\streamlit_app.py --server.address 127.0.0.1
 ```
 
-Acesse **http://127.0.0.1:8501**. Para encerrar, pressione **Ctrl+C** no terminal. O ambiente existente em `laboratorio/cibir_gpu` foi mantido no mesmo caminho.
+Acesse **http://127.0.0.1:8501**. Para encerrar a aplicação, pressione `Ctrl+C` no terminal.
 
-## Usar
+Para detalhes sobre CPU/CUDA, dependências e validação do ambiente, consulte [requirements/README.md](requirements/README.md).
 
-1. Abra **Meus álbuns**, escolha **Adicionar álbum** e informe um nome e a pasta das fotografias.
-2. Clique em **Preparar álbum** e aguarde a análise. CPU é o padrão; CUDA exige o ambiente e a GPU configurados.
-3. Em **Buscar fotos**, escolha o álbum e o tipo de busca na seção **Defina a busca**. Envie uma foto de referência e, para encontrar uma pessoa, escolha o rosto desejado.
-4. Clique em **Buscar fotos no álbum** e confira os resultados. Eles são paginados; o limite pode ser ajustado.
+## Estrutura do projeto
 
-JPEG, PNG, WebP, BMP e HEIC/HEIF são reconhecidos. Vídeos não entram na indexação. Preparar ou atualizar um álbum grava descritores e metadados em `outputs/collections`; os originais precisam continuar disponíveis. A remoção de um álbum exige confirmação e remove seus índices, preservando as fotografias.
-
-A preparação continua em segundo plano ao navegar ou fechar a aba. Ao voltar, o acompanhamento mostra a etapa atual, as fotos analisadas em cada uma das duas etapas e o tempo decorrido, com atualização a cada dois segundos. Mantenha a aplicação e o computador ligados. O estado fica salvo por álbum; falhas e interrupções ficam visíveis para uma nova tentativa. A contagem mede fotos examinadas, incluindo as que não puderam ser lidas; completar a primeira etapa ainda não libera a busca. Preparações iniciadas antes desse acompanhamento mostram o estado disponível, sem contagens parciais retroativas.
-
-O perfil **Pesquisa** libera a fusão facial + global e índices externos informados manualmente. A fusão é experimental e não tem superioridade garantida. Os resultados ordenam semelhanças; a pontuação não é uma porcentagem de certeza sobre a identidade.
-
-As opções **Buscar fotos** e **Meus álbuns** ficam no alto da área principal, também em janelas estreitas. As etapas da busca são: definir álbum e tipo, enviar referência e confirmar a busca. **Preferências**, na lateral, reúne o perfil de uso e o processamento; a ajuda fica em **Como usar o Fotuni**. Em telas pequenas, os campos e as fotos se organizam verticalmente.
-
-O **Resumo da preparação · fotos disponíveis e avisos** distingue arquivos analisados, fotos disponíveis na busca visual, fotos com rosto e falhas de leitura. Uma foto sem rosto ainda pode participar da busca visual. Quando houver falhas, abra o resumo para conferir os arquivos e a orientação de correção. Mensagens de erro mantêm o diagnóstico em **Detalhes técnicos do erro**. O cadastro indica campos inválidos antes de iniciar a preparação e oferece uma ação para voltar aos álbuns.
-
-Os resultados seguem a ordem de classificação também na leitura por teclado e em telas estreitas. Use **Anterior**, **Próxima** ou o número da página para percorrer até 24 fotos por vez. **Ampliar foto** abre uma prévia e a localização do original; isso não copia nem exporta o arquivo. Se a referência não tiver rosto detectável, a interface oferece **Procurar fotos parecidas**, usando a imagem inteira. As prévias têm texto alternativo com posição e nome do arquivo, sem inferir o conteúdo da fotografia.
-
-## Organização
-
-| Pasta | Conteúdo |
+| Caminho | Responsabilidade |
 |---|---|
-| `scripts/app` | Interface, estado da sessão e páginas de álbuns |
-| `scripts/retrieval` | Regras de ranking, busca, modelos, imagens e armazenamento |
-| `scripts/face`, `scripts/global`, `scripts/fusion` | Indexadores e comandos operacionais de busca |
-| `tests` | Testes da aplicação e do núcleo compartilhado |
-| `requirements` | Dependências de referência e lock do ambiente validado |
-| `docs` | Uso, arquitetura e tratamento dos dados |
-| `outputs` | Dados locais gerados durante o uso, ignorados pelo Git |
-| `laboratorio` | Ambiente Python local, ignorado pelo Git |
+| `scripts/app` | Interface Streamlit, navegação, estado e apresentação dos resultados |
+| `scripts/retrieval` | Núcleo de recuperação, ranking, modelos, imagens e persistência |
+| `scripts/face` | Indexação e busca facial |
+| `scripts/global` | Indexação e busca visual global |
+| `scripts/fusion` | Busca combinada experimental |
+| `scripts` | Preparação de álbuns e validação do ambiente e da aplicação |
+| `tests` | Testes automatizados |
+| `requirements` | Definições e lock de dependências |
+| `docs` | Arquitetura, ambiente, dados e privacidade |
+| `outputs` | Índices e dados gerados localmente; não versionados |
 
-O repositório Git continua nesta raiz. Monografia, bases, avaliações, scripts históricos e evidências foram realocados para o arquivo local. O [registro da organização](docs/organizacao_aplicacao_20261021.md) informa os caminhos e a preservação.
+## Testes e validação
 
-## Ambiente e verificação
-
-O ambiente de referência utiliza Python 3.10, InsightFace/ArcFace com SCRFD e ResNet50. O ranking usa NumPy em memória. O arquivo canônico continua com seu nome histórico: `requirements/experiment-gpu.lock.txt`; os antigos arquivos de dependências por etapa foram arquivados. Veja [as instruções de ambiente](requirements/README.md).
+Com o ambiente configurado, execute a partir da raiz do repositório:
 
 ```powershell
-cd C:\Projeto_de_Pesquisa
-& .\laboratorio\cibir_gpu\Scripts\python.exe -m unittest discover -s tests -v
-& .\laboratorio\cibir_gpu\Scripts\python.exe scripts\validate_environment.py --require-cuda
+& .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+& .\.venv\Scripts\python.exe scripts\validate_environment.py
 ```
 
-O teste integrado `scripts/validate_app_acceptance.py` é separado da suíte: processa fotos reais e cria um álbum exclusivo de validação. Consulte [a documentação](docs/README.md) antes de executá-lo.
+A validação com CUDA pode ser solicitada com `--require-cuda`. O teste de aceitação `scripts/validate_app_acceptance.py` é separado da suíte automatizada e processa fotografias reais em um álbum exclusivo de teste. Consulte [docs/README.md](docs/README.md) antes de executá-lo.
 
-Fotografias, recortes, vetores e pesos permanecem locais. Para o novo acervo autorizado, a restrição informada por Artur é **não exibir fotografias de crianças** em demonstrações e documentos. A aplicação não faz essa triagem automaticamente. Veja [dados e modelos](docs/dados_modelos_privacidade.md).
+Os testes funcionais verificam o comportamento da aplicação. Eles não medem, por si só, a acurácia científica da recuperação.
+
+## Dados, privacidade e limitações
+
+- Fotografias originais, recortes faciais, descritores e índices podem ser associados a pessoas e devem ser tratados como dados sensíveis.
+- Utilize somente imagens para as quais exista autorização adequada.
+- Não inclua fotografias de crianças em demonstrações ou documentos públicos.
+- A pontuação representa similaridade, não uma certeza sobre a identidade de uma pessoa.
+- A fusão facial e visual é experimental e não possui superioridade garantida sobre os modos individuais.
+- Fotografias, índices, pesos de modelos e dados privados não devem ser enviados ao repositório.
+
+**Licenciamento:** os registros técnicos do projeto apontam condições específicas para o uso dos pesos do InsightFace em pesquisa não comercial. Antes de distribuir ou comercializar o Fotuni, é necessário revisar as licenças aplicáveis aos modelos, pesos e demais componentes utilizados. O código do projeto não concede direitos adicionais sobre esses materiais.
+
+## Documentação
+
+- [Arquitetura da aplicação](docs/arquitetura_software.md)
+- [Ambiente e dependências](requirements/README.md)
+- [Documentação de uso e testes](docs/README.md)
+- [Fotografias, modelos e privacidade](docs/dados_modelos_privacidade.md)
+- [Organização da aplicação e dos materiais de pesquisa](docs/organizacao_aplicacao_20261021.md)

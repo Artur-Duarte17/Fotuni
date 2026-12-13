@@ -40,4 +40,4 @@ A preparação iniciada na interface executa `prepare_collection.py --app-job` e
 
 O perfil inicial é **Uso pessoal**. **Pesquisa** permite fusão e caminhos de índices externos. Não existe mais uma dependência fixa dos índices Gallagher na aplicação. O adaptador `run_paths.py` também valida os destinos isolados dos testes de aceitação.
 
-Os avaliadores, orquestradores e o código científico de referência estão preservados no ZIP completo do arquivo local. A monografia referencia diretamente o código atual da aplicação, sem outra cópia descompactada. Alterar a aplicação não reescreve as evidências preservadas. A descrição arquitetural anterior também está no ZIP.
+Os avaliadores, orquestradores e materiais científicos de referência não são distribuídos neste repositório da aplicação. A monografia e as evidências de avaliação são mantidas separadamente. Alterar a aplicação não atualiza automaticamente os resultados, métricas ou conclusões da pesquisa.
