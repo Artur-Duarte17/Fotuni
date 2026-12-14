@@ -1,8 +1,9 @@
 # Auditoria e benchmark controlado de infraestrutura vetorial
 
-Data: 2026-12-14  
-Base auditada: `e55a2b5` (`experimental/fotuni-vetorial-e55a2b5`)  
-Escopo: leitura da implementação existente e experimento local com vetores sintéticos. Busca facial e busca visual global permanecem separadas.
+- **Data:** 2026-12-14
+- **Base auditada:** snapshot local `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, não publicado no GitHub.
+- **Escopo:** leitura da implementação existente e experimento local com vetores sintéticos. Busca facial e busca visual global permanecem separadas.
+- **Publicação:** relatório e scripts na branch `experimental/aud02-vetorial-e55a2b5-public`, commit inicial `d3dc6413daac5063ad7ba4c00bf6aab7acd65552`, criada a partir da `main` pública em `1e2adc19de7d9dfbab44247e333e8c00039d7c86`. O snapshot de código auditado não foi incluído nesta branch.
 
 ## Resumo
 
@@ -40,16 +41,21 @@ Resultado de auditoria: matrizes NPY/CSV são persistência em arquivo; não con
 - Hipótese: ANN pode reduzir a latência de consulta em relação ao scan exato mantendo recall@10 acordado; filtros de cliente/evento precisam ser aplicados no próprio caminho de busca.
 - Baseline: produto interno de vetores float32 L2-normalizados via NumPy, sobre o conjunto do tenant/evento da consulta. Para esses vetores, produto interno equivale à similaridade de cosseno.
 - Candidatos medidos: FAISS `IndexHNSWFlat` (`M=24`, `efConstruction=100`, `efSearch=64`); FAISS `IndexIVFFlat` (`nlist=32`, `nprobe=8`); Qdrant Client local embutido com payload `tenant_id` e `event_id` e filtro obrigatório na consulta.
-- Datasets: gerados uniformemente com NumPy `default_rng`; seed de entrada 20261214. O script Qdrant registra `effective_seed=20261215` porque usa `args.seed + 1`, explicitado em `qdrant_local.json`; os demais scripts usam a seed de entrada diretamente. Foram 10.000 vetores por dimensão (512 e 2048), 96 consultas por dimensão, quatro tenants e quatro eventos por tenant; `k=10`. Cada partição contém aproximadamente 625 itens.
+- Datasets: gerados uniformemente com NumPy `default_rng`; seed de entrada 20261214. O JSON histórico do Qdrant registrou `seed=20261215`, valor que correspondia à seed efetiva usada pelo gerador. O script publicado torna essa distinção explícita: recebe `--seed 20261214` e grava `input_seed=20261214` e `effective_seed=20261215`, pois usa `args.seed + 1`. Os demais scripts usam a seed de entrada diretamente. Foram 10.000 vetores por dimensão (512 e 2048), 96 consultas por dimensão, quatro tenants e quatro eventos por tenant; `k=10`. Cada partição contém aproximadamente 625 itens.
 - Dados/pesos: sintéticos, sem origem ou licença de dataset/modelo externo. Nenhum arquivo vetorial bruto é versionado.
 - Máquina: HP Victus 15-fa0xxx, Intel Core i7-12650H (10 cores/16 threads), Windows 11 Home, 24 GiB RAM visível. Execução com FAISS e BLAS limitados a 1 thread.
-- Ambiente experimental fora do checkout: variável `$fotuniVectorVenv` apontando para o venv isolado; Python 3.10.20, NumPy 2.2.6, FAISS CPU 1.12.0 (AVX2), Qdrant Client 1.15.1. O runtime compartilhado do projeto não foi alterado.
+- Ambiente experimental fora do checkout: Python 3.10.20, NumPy 2.2.6, FAISS CPU 1.12.0 (AVX2), Qdrant Client 1.15.1 e psutil 7.1.0 (medição de RSS). Para Milvus Lite foram usados PyMilvus 3.0.4 e Milvus Lite 3.2.2. O runtime compartilhado do projeto não foi alterado.
 - Qdrant/Milvus executados com NumPy/BLAS/OMP limitados a 1 thread. Milvus Lite isolado: PyMilvus 3.0.4 + Milvus Lite 3.2.2; a instalação de `milvus-lite` foi explícita, pois o extra do PyMilvus não foi aplicado pelo pip Windows.
-- Comandos (PowerShell, a partir da raiz do worktree):
+- Preparação e comandos (PowerShell, a partir da raiz do worktree local que contém o snapshot `e55a2b5771200d629e94bc37dfcca8ba7b56905f`; a branch pública não contém esse código):
 
 ```powershell
-$env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1'
+$fotuniVectorVenv = Join-Path $env:TEMP 'fotuni-vector-e55a2b5-venv'
+$fotuniVectorResults = Join-Path $env:TEMP 'fotuni-vector-e55a2b5-results'
+if (-not (Test-Path (Join-Path $fotuniVectorVenv 'Scripts/python.exe'))) { py -3.10 -m venv $fotuniVectorVenv }
 $fotuniVectorPython = Join-Path $fotuniVectorVenv 'Scripts/python.exe'
+& $fotuniVectorPython -m pip install "numpy==2.2.6" "faiss-cpu==1.12.0" "qdrant-client==1.15.1" "psutil==7.1.0" "pymilvus==3.0.4" "milvus-lite==3.2.2"
+New-Item -ItemType Directory -Path $fotuniVectorResults -Force | Out-Null
+$env:OMP_NUM_THREADS='1'; $env:OPENBLAS_NUM_THREADS='1'; $env:MKL_NUM_THREADS='1'
 & $fotuniVectorPython scripts\experiments\vector_benchmark_synthetic.py --output $fotuniVectorResults --seed 20261214 --n 10000 --queries 96 --k 10 --threads 1
 & $fotuniVectorPython scripts\experiments\qdrant_local_synthetic.py --output $fotuniVectorResults --seed 20261214 --n 10000 --queries 96 --k 10
 & $fotuniVectorPython scripts\experiments\milvus_lite_synthetic.py --output $fotuniVectorResults --seed 20261216 --n 10000 --queries 96 --k 10
@@ -87,7 +93,7 @@ Limite de fonte: o CodeGraph não tem índice neste worktree (`.codegraph` ausen
 
 1. HNSW foi o candidato ANN mais forte nesta configuração, com recall acima de 98%, mas a diferença de tamanho/latência está restrita a 625 vetores por escopo e 96 consultas aleatórias. A configuração não foi calibrada.
 2. IVF mostrou claramente a troca entre latência e recall no `nprobe=8`; precisa varrer `nprobe`/`nlist`, repetir seeds e ajustar critério mínimo de recall antes de qualquer recomendação.
-3. A comparação FAISS mede somente algoritmo. O resultado Qdrant precisa ser lido como modo local embutido, não servidor, e a tabela deve ser completada com os seus valores quando o comando acabar.
+3. A comparação FAISS mede somente algoritmo. Os valores do Qdrant local estão apresentados na tabela de resultados e devem ser lidos como modo local embutido, não como benchmark de servidor.
 4. Nenhum valor prova que “exata deixa de servir em 100k/500k”. Próxima grade deve incluir 10k, 100k e 1M (se RAM permitir), mais dimensões 512/2048, pelo menos 5 seeds, aquecimento, consultas distribuídas por escopo, concorrência 1/4/16, inserções/deletes e RSS/pico e tamanho persistido.
 5. Critério sugerido para experimentar, ainda não aprovado como aceitação de produto: recall@10 ≥0,98 em cada modalidade e escopo; p95/p99 definidos a partir do SLA do produto; zero fuga tenant/evento em testes negativos de autorização; demonstrar exclusão/atualização e restauração. Medir separadamente busca facial e global com seus próprios vetores e relevância.
 6. A filtragem no cliente não é fronteira de segurança. O backend deve derivar tenant/evento da sessão autorizada e construir o filtro sempre; a consulta sem escopo deve falhar fechada. Testes devem tentar remover/alterar o filtro, acessar ID de outra partição e validar resultado vazio após exclusão.
@@ -105,4 +111,4 @@ Limite de fonte: o CodeGraph não tem índice neste worktree (`.codegraph` ausen
 - Executado: inspeção do código e documentação; criação do ambiente venv externo; FAISS sintético exato/HNSW/IVF; Qdrant local com filtros sintéticos; smoke de Milvus Lite e tentativa de carga interrompida após consumo de ~1,3 GiB e sinal de transporte `GOAWAY`; verificação do Docker (daemon não encontrado); consulta de hardware.
 - Não executado/concluído: testes unitários do Fotuni (não repetidos; os 29 testes da baseline estavam registrados como aprovados); PostgreSQL/pgvector; Qdrant server; métricas Milvus válidas ou Milvus Standalone/distribuído; benchmark de pico de RAM FAISS, concorrência, persistência, backup/restore ou cargas maiores.
 - Arquivos de pesquisa novos no worktree: `scripts/experiments/vector_benchmark_synthetic.py`, `scripts/experiments/qdrant_local_synthetic.py`, `scripts/experiments/milvus_lite_synthetic.py` e este relatório. Dados, ambiente e resultados brutos são externos ao checkout.
-- Sem commit, push, merge, deploy, mudança de código de produção, dados pessoais, pesos ou índices existentes.
+- Durante o ensaio original não houve commit, push, merge ou deploy, nem mudança de código de produção, dados pessoais, pesos ou índices existentes. Os três scripts e este relatório foram posteriormente publicados na branch `experimental/aud02-vetorial-e55a2b5-public`, cujo commit inicial é `d3dc6413daac5063ad7ba4c00bf6aab7acd65552`. A publicação parte da `main` em `1e2adc19de7d9dfbab44247e333e8c00039d7c86` e não inclui o snapshot local de código `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, os dados brutos, pesos ou índices.
