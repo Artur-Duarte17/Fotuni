@@ -1,12 +1,12 @@
 # Auditoria e experimentos de busca visual global
 
-Data: 14/12/2026. Código auditado: `e55a2b5771200d629e94bc37dfcca8ba7b56905f`. Branch `experimental/fotuni-global-e55a2b5`. Os experimentos avaliam descritores da imagem inteira. O protocolo e as configurações estão em [global_synthetic_protocol.json](global_synthetic_protocol.json).
+Data: 14/12/2026. Código auditado: snapshot local `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, não publicado no GitHub. Este relatório, os dois scripts sintéticos e o protocolo JSON foram publicados na branch `experimental/aud02-global-e55a2b5-public`; o commit inicial de publicação é `e6def332728365359e942633f4e78225d94a68b3`. A branch pública parte da `main` em `1e2adc19de7d9dfbab44247e333e8c00039d7c86` e não contém o snapshot de código auditado. Caminhos e números de linha de implementação abaixo referem-se ao checkout local `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, não à versão herdada da `main`.
 
 ## Estado da implementação
 
-O caminho local cria um extrator ResNet50 com os pesos padrão do torchvision, remove a camada de classificação e aplica a transformação associada aos pesos. O pipeline calcula um embedding L2-normalizado por fotografia. O ranking usa cosseno exato e permite a exclusão da imagem de consulta pelo adaptador. As métricas do domínio incluem P@K, R@K e AP. O nDCG@10 desta etapa é calculado nos scripts experimentais. [Extrator](../retrieval/adapters/global_model.py#L38) · [Armazenamento](../retrieval/adapters/index_store.py#L21) · [Ranking](../retrieval/application/search.py#L60) · [Métricas](../retrieval/domain/metrics.py#L8)
+O caminho local cria um extrator ResNet50 com os pesos padrão do torchvision, remove a camada de classificação e aplica a transformação associada aos pesos. O pipeline calcula um embedding L2-normalizado por fotografia. O ranking usa cosseno exato e permite a exclusão da imagem de consulta pelo adaptador. As métricas do domínio incluem P@K, R@K e AP. O nDCG@10 desta etapa é calculado nos scripts experimentais. As referências de implementação no snapshot local são `scripts/retrieval/adapters/global_model.py:38`, `scripts/retrieval/adapters/index_store.py:21`, `scripts/retrieval/application/search.py:60` e `scripts/retrieval/domain/metrics.py:8`; não são links para a versão pública atual.
 
-O histórico documenta o baseline ResNet50 e a hipótese de perda de conteúdo nas margens com o recorte central. A pesquisa profunda propõe modelos alternativos, verificações por tipo de similaridade e outras estratégias de preparação. As medições abaixo pertencem ao protocolo sintético desta etapa. [Evolução, seção 2](../../Fotuni_docs/EVOLUCAO_E_PENDENCIAS.md#L75) · [Pesquisa profunda](../../Fotuni_docs/Pesquisa%20profunda/Recuperação%20Visual%20Global%20e%20Processamento%20Inteligente%20de%20Imagens%20para%20o%20Fotuni.md)
+O histórico documenta o baseline ResNet50 e a hipótese de perda de conteúdo nas margens com o recorte central. A pesquisa profunda propõe modelos alternativos, verificações por tipo de similaridade e outras estratégias de preparação. As medições abaixo pertencem ao protocolo sintético desta etapa. As fontes locais foram `Fotuni_docs/EVOLUCAO_E_PENDENCIAS.md`, seção 2, e `Fotuni_docs/Pesquisa profunda/Recuperação Visual Global e Processamento Inteligente de Imagens para o Fotuni.md`; esses documentos não estão incluídos nesta branch pública.
 
 ## Protocolo
 
@@ -44,11 +44,34 @@ A versão inicial do script anotava uma URL incorreta no manifesto CLIP. A bibli
 
 A documentação oficial do DINOv2 indica Apache 2.0 para os pesos e o código do modelo visual em uso. O repositório CLIP publica licença MIT e um model card com limites de implantação. Esta etapa conferiu os identificadores e fontes dos artefatos. A elegibilidade para um uso comercial específico, incluindo proveniência dos dados de treinamento e termos do checkpoint ResNet50, segue para revisão antes de uma decisão de lançamento. [DINOv2](https://github.com/facebookresearch/dinov2#license) · [CLIP model card](https://github.com/openai/CLIP/blob/main/model-card.md) · [Pesos do torchvision](https://pytorch.org/vision/stable/models/generated/torchvision.models.resnet50.html)
 
-A partir da raiz do worktree, use o Python de referência para o primeiro ensaio e o Python do venv experimental com os pacotes acima para os candidatos. Aponte as variáveis para diretórios externos ao Git. `$fotuniDino` e `$fotuniClip` devem apontar para checkouts das revisões registradas. Os scripts baixam os pesos oficiais quando o cache não está preenchido.
+A reprodução abaixo exige o checkout local do snapshot `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, que não está incluído na branch pública. Execute a partir da raiz desse checkout. O script usa o ambiente de referência para o ensaio ResNet50 e um ambiente isolado para os candidatos; os checkouts externos de DINOv2 e CLIP são fixados nos commits registrados no relatório. Os pesos são obtidos pelos scripts quando não estão no cache.
 
 ```powershell
+$fotuniCheckout = (Get-Location).Path
+$fotuniSourceCommit = (& git -C $fotuniCheckout rev-parse HEAD).Trim()
+if ($fotuniSourceCommit -ne 'e55a2b5771200d629e94bc37dfcca8ba7b56905f') { throw 'Use o checkout local do snapshot e55a2b5; a branch pública não contém esse código.' }
+$fotuniPython = Join-Path $fotuniCheckout 'laboratorio/cibir_gpu/Scripts/python.exe'
+if (-not (Test-Path $fotuniPython)) { throw 'Interpretador de referência não encontrado.' }
+$fotuniResearchRoot = Join-Path $env:TEMP 'fotuni-global-e55a2b5'
+$fotuniCandidateVenv = Join-Path $fotuniResearchRoot 'candidate-venv'
+$fotuniCandidatePython = Join-Path $fotuniCandidateVenv 'Scripts/python.exe'
+$fotuniDino = Join-Path $fotuniResearchRoot 'dinov2'
+$fotuniClip = Join-Path $fotuniResearchRoot 'CLIP'
+$fotuniOutPreparo = Join-Path $fotuniResearchRoot 'output-preparo'
+$fotuniOutCandidatos = Join-Path $fotuniResearchRoot 'output-candidatos'
+New-Item -ItemType Directory -Path $fotuniResearchRoot,$fotuniOutPreparo,$fotuniOutCandidatos -Force | Out-Null
+if (-not (Test-Path $fotuniCandidatePython)) { py -3.10 -m venv $fotuniCandidateVenv }
+& $fotuniCandidatePython -m pip install --extra-index-url https://download.pytorch.org/whl/cu128 "torch==2.11.0+cu128" "torchvision==0.26.0+cu128" "Pillow==12.2.0" "numpy==2.2.6" "ftfy==6.3.1" "regex==2024.11.6" "tqdm==4.68.3" "packaging==26.3"
+if (-not (Test-Path $fotuniDino)) { git clone --no-checkout https://github.com/facebookresearch/dinov2.git $fotuniDino }
+git -C $fotuniDino checkout --detach 7764ea0f912e53c92e82eb78a2a1631e92725fc8
+if (-not (Test-Path $fotuniClip)) { git clone --no-checkout https://github.com/openai/CLIP.git $fotuniClip }
+git -C $fotuniClip checkout --detach d05afc436d78f1c48dc0dbf8e5980a9d471f35f6
 & $fotuniPython -B scripts/experiments/global_preprocessing_synthetic.py --output-dir $fotuniOutPreparo --device cpu
 & $fotuniCandidatePython -B scripts/experiments/global_candidates_synthetic.py --output-dir $fotuniOutCandidatos --dinov2-repo $fotuniDino --clip-repo $fotuniClip
 ```
 
 As primeiras execuções ficaram em diretórios temporários definidos por `$fotuniOutPreparo` e `$fotuniOutCandidatos`. A verificação da versão final passou nos dois comandos, com métricas gerais e por categoria idênticas às primeiras execuções. O DINOv2 emitiu aviso de que xFormers não estava disponível, usando o caminho alternativo em CPU. Os arquivos de verificação podem ser mantidos em um diretório temporário separado, com subdiretórios para preparo e candidatos. Os scripts verificam IDs disjuntos, dimensão das amostras, embeddings finitos e normalizados e métricas no intervalo esperado. A próxima avaliação deve fixar protocolo e candidatos em desenvolvimento, usar eventos ou famílias independentes na avaliação final e medir relevância por categoria, variação entre consultas, latência p95 e pico de memória.
+
+## Publicação e escopo
+
+Os artefatos publicados nesta branch são `scripts/experiments/global_preprocessing_synthetic.py`, `scripts/experiments/global_candidates_synthetic.py`, `scripts/experiments/global_synthetic_protocol.json` e este relatório. A branch `experimental/aud02-global-e55a2b5-public` teve como commit inicial de publicação `e6def332728365359e942633f4e78225d94a68b3` e parte da `main` em `1e2adc19de7d9dfbab44247e333e8c00039d7c86`. O snapshot de código auditado `e55a2b5771200d629e94bc37dfcca8ba7b56905f` e os documentos locais citados como fontes não foram publicados nesta branch. Os resultados brutos permanecem fora do Git.
