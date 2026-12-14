@@ -1,6 +1,6 @@
 # Fotuni — auditoria e piloto de busca facial
 
-Execução de 14/12/2026 sobre `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, branch `experimental/fotuni-facial-e55a2b5`. Os ensaios com Face Synthetics, DigiFace-1M e pesos públicos do InsightFace são **pesquisa não comercial**. O acordo da Microsoft também restringe o uso dos resultados em ofertas comerciais e na melhoria de produtos ou serviços. O cenário de vetores gerados pelo script independe desses materiais.
+Pesquisa original de 14/12/2026 sobre o snapshot local `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, que não foi publicado no GitHub. Este relatório e os cinco arquivos auxiliares foram publicados na branch `experimental/aud02-facial-e55a2b5-public`; o commit inicial de publicação é `28359d4f4e7d665db091c7192b96a779b35422ee`. A branch pública foi criada a partir da `main` em `1e2adc19de7d9dfbab44247e333e8c00039d7c86` e não contém o snapshot de código auditado. Os caminhos e números de linha da auditoria referem-se ao checkout local `e55a2b5771200d629e94bc37dfcca8ba7b56905f`, não à implementação herdada da `main`. Os ensaios com Face Synthetics, DigiFace-1M e pesos públicos do InsightFace são **pesquisa não comercial**. O acordo da Microsoft também restringe o uso dos resultados em ofertas comerciais e na melhoria de produtos ou serviços. O cenário de vetores gerados pelo script independe desses materiais.
 
 ## Auditoria da implementação
 
@@ -88,10 +88,14 @@ Windows 11 Home, Intel Core i7-12650H (10 núcleos, 16 threads lógicas), 23,7 G
 Execute no worktree de pesquisa. O diretório temporário precisa ficar fora do checkout. Os comandos de obtenção identificam os artefatos públicos usados neste estudo.
 
 ```powershell
+$fotuniCheckout = (Get-Location).Path
+$fotuniSourceCommit = (& git -C $fotuniCheckout rev-parse HEAD).Trim()
+if ($fotuniSourceCommit -ne 'e55a2b5771200d629e94bc37dfcca8ba7b56905f') { throw 'Use o checkout local do snapshot e55a2b5; a branch pública não contém esse código.' }
 $pythonFotuni = Join-Path $fotuniCheckout 'laboratorio/cibir_gpu/Scripts/python.exe'
+if (-not (Test-Path $pythonFotuni)) { throw 'Interpretador do ambiente de referência não encontrado.' }
 $fotuniArtefatos = Join-Path ([IO.Path]::GetTempPath()) 'fotuni-facial-e55a2b5-piloto'
 New-Item -ItemType Directory -Path $fotuniArtefatos -Force | Out-Null
-$env:PYTHONPATH = Join-Path (Get-Location) 'scripts'
+$env:PYTHONPATH = Join-Path $fotuniCheckout 'scripts'
 & $pythonFotuni -B -m pytest -q -p no:cacheprovider experiments/facial/test_synthetic.py
 & $pythonFotuni -B experiments/facial/synthetic.py
 
@@ -111,4 +115,4 @@ O servidor do DigiFace respondeu com intervalos HTTP 206, e a extração parcial
 
 Os três testes adicionados passaram em 4,43 s. Eles cobrem ordem/agregação, denominadores, divisão sintética e a união transitiva errada. Os 29 testes de referência, informados como concluídos no handoff, não foram repetidos. A comparação de modelos usa checkpoints externos e foi executada separadamente.
 
-Arquivos entregues em `experiments/facial/`: `synthetic.py`, `test_synthetic.py`, `inference.py`, `digiface_subset.py`, `identity.py` e este relatório. Dados, pesos e saídas brutas da sessão ficam em `$fotuniArtefatos`, fora do checkout. Nenhum arquivo rastreado da base foi alterado e a entrega segue no worktree experimental, sem commit.
+Arquivos de pesquisa publicados em `experiments/facial/`: `synthetic.py`, `test_synthetic.py`, `inference.py`, `digiface_subset.py`, `identity.py` e este relatório, na branch `experimental/aud02-facial-e55a2b5-public` (commit inicial `28359d4f4e7d665db091c7192b96a779b35422ee`). Dados, pesos e saídas brutas da sessão ficam em `$fotuniArtefatos`, fora do checkout. Durante o experimento original, nenhum arquivo rastreado do código-base foi alterado. A publicação contém os artefatos de pesquisa, não o snapshot de código `e55a2b5771200d629e94bc37dfcca8ba7b56905f`; não houve merge nem deploy.
