@@ -75,3 +75,28 @@ As primeiras execuções ficaram em diretórios temporários definidos por `$fot
 ## Publicação e escopo
 
 Os artefatos publicados nesta branch são `scripts/experiments/global_preprocessing_synthetic.py`, `scripts/experiments/global_candidates_synthetic.py`, `scripts/experiments/global_synthetic_protocol.json` e este relatório. A branch `experimental/aud02-global-e55a2b5-public` teve como commit inicial de publicação `e6def332728365359e942633f4e78225d94a68b3` e parte da `main` em `1e2adc19de7d9dfbab44247e333e8c00039d7c86`. O snapshot de código auditado `e55a2b5771200d629e94bc37dfcca8ba7b56905f` e os documentos locais citados como fontes não foram publicados nesta branch. Os resultados brutos permanecem fora do Git.
+
+## Validação da correção do PR #6 em 14/12/2026
+
+Na nona família, a rotação da quase duplicata consultava a posição 8 de uma lista com oito paletas. A cor de preenchimento agora usa o mesmo índice modular de `make_scene()`. O teste de regressão reproduziu o `IndexError` antes da correção e passou depois. A suíte completa passou com 102 testes.
+
+Execute na raiz da branch experimental pública, com `$fotuniPython` apontando para o interpretador do ambiente de referência descrito acima. A versão anterior do script vem do commit público `946c12f`.
+
+```powershell
+$fotuniAudit = Join-Path $env:TEMP ("fotuni-aud02-pr6-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $fotuniAudit | Out-Null
+$fotuniOriginal = Join-Path $fotuniAudit 'original.py'
+git show 946c12f:scripts/experiments/global_preprocessing_synthetic.py |
+    Set-Content -Encoding utf8 $fotuniOriginal
+& $fotuniPython -B $fotuniOriginal --output-dir (Join-Path $fotuniAudit 'before-8') --device cpu --families 8
+& $fotuniPython -B -m unittest discover -s tests
+& $fotuniPython -B scripts/experiments/global_preprocessing_synthetic.py --output-dir (Join-Path $fotuniAudit 'after-8') --device cpu --families 8
+& $fotuniPython -B scripts/experiments/global_preprocessing_synthetic.py --output-dir (Join-Path $fotuniAudit 'after-9') --device cpu --families 9
+```
+
+| Famílias por categoria | Consultas | Galeria | mAP recorte padrão | mAP letterbox | mAP redimensionamento direto |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 24 | 72 | 0,8990 | 0,8304 | 0,9838 |
+| 9 | 27 | 81 | 0,8512 | 0,7857 | 0,9362 |
+
+Com oito famílias, as métricas gerais e por categoria coincidiram exatamente entre as duas execuções. As 21 métricas da tabela histórica de preparação coincidiram na precisão publicada. Os 96 PNGs e os três CSVs de ranking também tiveram SHA-256 idênticos entre as execuções. Com nove famílias, a galeria cresceu e a relevância continuou definida por categoria e família. A comparação excluiu tempos de execução, que variam com a carga da máquina. A validação usou imagens sintéticas e ResNet50 em CPU.

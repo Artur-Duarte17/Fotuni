@@ -85,7 +85,12 @@ def make_benchmark(out: Path, families: int = 8, variants: int = 4) -> tuple[lis
                 if kind == "near_duplicate":
                     # Query and gallery are different transforms of one generated source.
                     if variant == 0:
-                        image = image.rotate(2.5, resample=Image.Resampling.BICUBIC, expand=False, fillcolor=PALETTES[family][0])
+                        image = image.rotate(
+                            2.5,
+                            resample=Image.Resampling.BICUBIC,
+                            expand=False,
+                            fillcolor=PALETTES[family % len(PALETTES)][0],
+                        )
                         image = ImageEnhance.Brightness(image).enhance(0.92)
                     elif variant == 1:
                         image = image.filter(ImageFilter.GaussianBlur(radius=0.35))
