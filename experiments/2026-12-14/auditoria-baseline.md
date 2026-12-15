@@ -39,10 +39,21 @@ if (-not (Test-Path $fotuniPython)) { throw 'Interpretador do ambiente de refer�
 | Validação de ambiente EX-007 | Aprovada. PyTorch executou a multiplicação em CUDA; ONNX Runtime executou o ensaio de soma com `CUDAExecutionProvider`. |
 | Suíte completa | 111 testes e 73 subtestes aprovados em 16,87 s. |
 | Verificação anterior de Engenharia | 29 testes e 55 subtestes aprovados em 8,86 s no subconjunto de metodologia, arquitetura e proveniência. Esse resultado está contido no escopo da suíte completa. |
-| Validação separada da base pública | A entrega de publicação registrou 101 testes e 71 subtestes aprovados no snapshot público `1e2adc19de7d9dfbab44247e333e8c00039d7c86`; essa execução é independente da suíte do snapshot local. |
+| Validação separada da base pública | Reexecução no snapshot público `1e2adc19de7d9dfbab44247e333e8c00039d7c86`: 101 testes e 71 subtestes aprovados em 18,43 s. |
 
 A execução de 111 testes/73 subtestes e a validação CUDA EX-007 referem-se exclusivamente ao snapshot local `e55a2b5771200d629e94bc37dfcca8ba7b56905f`. A saída integral do pytest e o JSON de EX-007 foram preservados nos artefatos locais de pesquisa, fora do Git; esta publicação contém o resumo, não os arquivos brutos. A validação separada de 101 testes/71 subtestes corresponde à base pública `1e2adc19de7d9dfbab44247e333e8c00039d7c86`; os dois resultados não devem ser somados nem tratados como uma única execução.
 
 Hardware e runtime: Windows, Python 3.10.20, NVIDIA GeForce RTX 3050 Ti Laptop GPU, 4 GiB de VRAM, driver 621.47, PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128, ONNX Runtime GPU 1.23.2 e NumPy 2.2.6. A Engenharia adicionou pytest ao ambiente de referência após recuperar o pip com ensurepip. Houve aviso sobre metadados preexistentes de gdown 5.2.0.
 
 A suíte usa arquivos temporários e substitutos de serviços quando aplicável. Esta verificação não mediu acurácia em fotografias reais, comparação de modelos nem desempenho de banco vetorial. O Docker Engine não estava acessível na checagem inicial. Os experimentos de cada modalidade têm protocolos e resultados próprios.
+
+### Reprodução da suíte da base pública
+
+Em um checkout do repositório público Fotuni fixado no commit `1e2adc19de7d9dfbab44247e333e8c00039d7c86`, execute da raiz, com o interpretador do ambiente de referência Windows/Python 3.10:
+
+```powershell
+git rev-parse HEAD
+& $fotuniPython -B -m pytest -q -p no:cacheprovider
+```
+
+Saída da reexecução: `101 passed, 71 subtests passed in 18.43s`. Esse comando não executa a validação CUDA.
