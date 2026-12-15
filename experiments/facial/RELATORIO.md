@@ -105,7 +105,18 @@ curl.exe -fLsS 'https://media.githubusercontent.com/media/opencv/opencv_zoo/4753
 curl.exe -fLsS 'https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/face_recognition_sface_2021dec.onnx' -o (Join-Path $fotuniArtefatos 'sface.onnx')
 
 & $pythonFotuni -B -c "import sys; from pathlib import Path; from zipfile import ZipFile; p=Path(sys.argv[1]); z=ZipFile(p/'buffalo_l.zip'); [z.extract(n,p) for n in ('det_10g.onnx','w600k_r50.onnx')]" $fotuniArtefatos
-Get-ChildItem -LiteralPath $fotuniArtefatos -File | Get-FileHash
+$hashesEsperados = @{
+    'dataset_100.zip' = '80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f'
+    'det_10g.onnx' = '5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91'
+    'w600k_r50.onnx' = '4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43'
+    'yunet.onnx' = 'ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0'
+    'sface.onnx' = '0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79'
+}
+foreach ($nome in $hashesEsperados.Keys) {
+    $artefato = Join-Path $fotuniArtefatos $nome
+    $sha256 = (Get-FileHash -LiteralPath $artefato -Algorithm SHA256 -ErrorAction Stop).Hash
+    if ($sha256 -ne $hashesEsperados[$nome]) { throw "SHA-256 divergente: $nome" }
+}
 & $pythonFotuni -B experiments/facial/digiface_subset.py (Join-Path $fotuniArtefatos 'digiface') | Set-Content -Encoding utf8 (Join-Path $fotuniArtefatos 'digiface-manifest.json')
 & $pythonFotuni -B experiments/facial/inference.py $fotuniArtefatos
 & $pythonFotuni -B experiments/facial/identity.py $fotuniArtefatos
