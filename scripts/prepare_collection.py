@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from project_paths import OUTPUTS_DIR
 from retrieval.adapters.manifest import write_run_manifest
 from retrieval.adapters.drive_checkpoint import CHECKPOINT_FILE
-from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, INVENTORY, list_drive_photos, read_drive_inventory
+from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, INVENTORY, folder_id, list_drive_photos, read_drive_inventory
 from retrieval.adapters.files import IMAGE_EXTS
 from retrieval.adapters.preparation_progress import update_progress
 
@@ -24,7 +24,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Create face and global indexes for a folder of photographs."
     )
-    source = parser.add_mutually_exclusive_group(required=True)
+    source = parser.add_mutually_exclusive_group()
     source.add_argument("--input-dir", type=Path)
     source.add_argument("--drive-link")
     parser.add_argument("--collection-name", default=None, help="Display name in the local application")
@@ -41,7 +41,41 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument("--resume-drive", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--app-job", action="store_true", help=argparse.SUPPRESS)
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.input_dir is None and args.drive_link is None:
+        job_dir = os.environ.get("CIBIR_PROGRESS_DIR") if args.app_job else None
+        if not job_dir:
+            parser.error("informe --input-dir ou --drive-link")
+        args.output_dir = Path(job_dir)
+    return args
+
+
+def load_app_job(args: argparse.Namespace) -> None:
+    from retrieval.adapters.album_store import INCOMPLETE_MARKER, _read_json
+
+    marker = _read_json(args.output_dir / INCOMPLETE_MARKER)
+    name = marker.get("name")
+    device = marker.get("device")
+    photo_dir = marker.get("photo_dir")
+    drive_link = marker.get("drive_link")
+    max_images = marker.get("max_images")
+    if not isinstance(name, str) or not name.strip() or device not in ("cpu", "cuda"):
+        raise ValueError("Nome ou dispositivo inválido no estado salvo da preparação.")
+    if bool(photo_dir) == bool(drive_link):
+        raise ValueError("O estado salvo precisa indicar uma pasta ou um link do Drive.")
+    if photo_dir and not isinstance(photo_dir, str):
+        raise ValueError("Pasta inválida no estado salvo da preparação.")
+    if drive_link:
+        if not isinstance(drive_link, str):
+            raise ValueError("Link inválido no estado salvo da preparação.")
+        folder_id(drive_link)
+    if max_images is not None and (type(max_images) is not int or max_images <= 0):
+        raise ValueError("Limite de fotos inválido no estado salvo da preparação.")
+    args.collection_name = name
+    args.device = device
+    args.input_dir = Path(photo_dir) if photo_dir else None
+    args.drive_link = drive_link
+    args.max_images = max_images
 
 
 def build_commands(
@@ -208,6 +242,8 @@ def main() -> int:
     if not os.environ.get("CIBIR_PROGRESS_DIR"):
         update_progress(output_dir, state="running", stage="starting", pid=os.getpid())
     try:
+        if args.input_dir is None and args.drive_link is None:
+            load_app_job(args)
         result = prepare(args)
         if result != 0 or not all((output_dir / path).is_file() for path in REQUIRED_FILES):
             raise RuntimeError("A preparação não gerou todos os índices necessários")

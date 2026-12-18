@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
@@ -29,7 +30,7 @@ class AlbumJobTests(unittest.TestCase):
             output = collections / "familia"
 
             def launch(command, **kwargs):
-                self.assertIn("--app-job", command)
+                self.assertEqual(command, [sys.executable, str(ROOT / "scripts" / "prepare_collection.py"), "--app-job"])
                 self.assertTrue((output / album_store.INCOMPLETE_MARKER).exists())
                 self.assertEqual(read_progress(output)["state"], "queued")
                 self.assertEqual(kwargs["env"]["CIBIR_PROGRESS_DIR"], str(output))
@@ -122,11 +123,14 @@ class AlbumJobTests(unittest.TestCase):
         spec.loader.exec_module(worker)
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary)
-            album_store.begin_preparation(output / "photos", output, "Família")
-            args = mock.Mock(app_job=True, output_dir=output)
+            album_store.begin_preparation(output / "photos", output, "--overwrite", device="cuda")
+            args = argparse.Namespace(app_job=True, output_dir=output, input_dir=None, drive_link=None)
 
-            def prepare(_):
+            def prepare(job):
                 self.assertTrue((output / album_store.INCOMPLETE_MARKER).exists())
+                self.assertEqual(job.collection_name, "--overwrite")
+                self.assertEqual(job.input_dir, output / "photos")
+                self.assertEqual(job.device, "cuda")
                 for name in album_store.REQUIRED_FILES:
                     path = output / name
                     path.parent.mkdir(parents=True, exist_ok=True)

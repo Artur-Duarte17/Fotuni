@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -142,9 +143,9 @@ def start_album_preparation(
                 raise ValueError("Dispositivo inválido no estado salvo da preparação.")
         album_store.begin_preparation(photo_dir, output_dir, name, drive_link=drive_link,
                                       max_images=max_images, device=device)
-        command = album_store.preparation_command(photo_dir, output_dir, name.strip(), device, overwrite,
-                                                  drive_link=drive_link, max_images=max_images)
-        command.append("--app-job")
+        command = [sys.executable, str(album_store.ROOT / "scripts" / "prepare_collection.py"), "--app-job"]
+        if overwrite:
+            command.append("--overwrite")
         if resume:
             command.append("--resume-drive")
         try:
