@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from retrieval.adapters.preparation_progress import LOG_FILE, PROGRESS_FILE, update_progress
+from retrieval.adapters.drive_checkpoint import CHECKPOINT_FILE
+from retrieval.adapters.drive_photos import INVENTORY
 
 ROOT = Path(__file__).resolve().parents[3]
 COLLECTIONS_DIR = ROOT / "outputs" / "collections"
@@ -30,7 +32,11 @@ REQUIRED_FILES = (
     "global/global_metadata.csv",
     "global/global_index_manifest.json",
 )
-GENERATED_FILES = frozenset((*REQUIRED_FILES, INCOMPLETE_MARKER, PROGRESS_FILE, LOG_FILE, "global/global_failures.csv"))
+GENERATED_FILES = frozenset((
+    *REQUIRED_FILES, INCOMPLETE_MARKER, PROGRESS_FILE, LOG_FILE, INVENTORY, "drive_photos.tmp",
+    "global/global_failures.csv", *(f"{stage}/{CHECKPOINT_FILE}{suffix}"
+                                   for stage in ("face", "global") for suffix in ("", "-journal")),
+))
 GENERATED_DIRECTORIES = frozenset({"face", "global"})
 WINDOWS_RESERVED_NAMES = {"con", "prn", "aux", "nul"} | {
     f"{prefix}{number}" for prefix in ("com", "lpt") for number in range(1, 10)
@@ -44,6 +50,8 @@ class Album:
     output_dir: Path
     photo_dir: Path | None
     ready: bool
+    drive_link: str | None = None
+    max_images: int | None = None
 
     @property
     def face_index(self) -> Path:
@@ -105,33 +113,43 @@ def discover_albums(collections_dir: Path = COLLECTIONS_DIR) -> list[Album]:
         incomplete = _read_json(directory / INCOMPLETE_MARKER)
         if not manifest and not incomplete:
             continue
-        name = incomplete.get("name") or manifest.get("configuration", {}).get("collection_name")
+        configuration = manifest.get("configuration", {})
+        name = incomplete.get("name") or configuration.get("collection_name")
         name = str(name or directory.name.replace("-", " ").capitalize())
-        stored_path = incomplete.get("photo_dir") or (
+        source = incomplete or configuration
+        drive_link = source.get("drive_link")
+        stored_path = None if drive_link else incomplete.get("photo_dir") or (
             manifest.get("inputs", {}).get("input_directory") or {}
         ).get("path")
         photo_dir = Path(stored_path) if stored_path else None
         if photo_dir is not None and not photo_dir.is_absolute():
             photo_dir = ROOT / photo_dir
-        albums.append(Album(name, directory, photo_dir, album_is_ready(directory)))
+        albums.append(Album(name, directory, photo_dir, album_is_ready(directory),
+                            drive_link, source.get("max_images")))
     return albums
 
 
 def preparation_command(
-    photo_dir: Path,
+    photo_dir: Path | None,
     output_dir: Path,
     name: str,
     device: str,
     overwrite: bool,
+    *, drive_link: str | None = None, max_images: int | None = None,
 ) -> list[str]:
     command = [
         sys.executable,
         str(ROOT / "scripts" / "prepare_collection.py"),
-        "--input-dir", str(photo_dir),
         "--output-dir", str(output_dir),
-        "--collection-name", name,
-        "--device", device,
+        f"--collection-name={name}",
+        f"--device={device}",
     ]
+    if drive_link:
+        command.append(f"--drive-link={drive_link}")
+    else:
+        command.append(f"--input-dir={photo_dir}")
+    if max_images is not None:
+        command.append(f"--max-images={max_images}")
     if overwrite:
         command.append("--overwrite")
     return command
@@ -197,11 +215,11 @@ def _prepare_album(
 
 
 def validate_preparation(
-    photo_dir: Path, output_dir: Path, name: str, device: str, overwrite: bool, collections_dir: Path,
-) -> tuple[Path, Path]:
-    photo_dir = photo_dir.resolve()
+    photo_dir: Path | None, output_dir: Path, name: str, device: str, overwrite: bool, collections_dir: Path,
+) -> tuple[Path | None, Path]:
+    photo_dir = photo_dir.resolve() if photo_dir is not None else None
     output_dir = _validate_output(output_dir, collections_dir)
-    if not photo_dir.is_dir():
+    if photo_dir is not None and not photo_dir.is_dir():
         raise ValueError("A pasta de fotos não existe neste computador")
     if not name.strip():
         raise ValueError("Informe um nome para o álbum")
@@ -214,12 +232,14 @@ def validate_preparation(
     return photo_dir, output_dir
 
 
-def begin_preparation(photo_dir: Path, output_dir: Path, name: str) -> None:
+def begin_preparation(photo_dir: Path | None, output_dir: Path, name: str, *,
+                      drive_link: str | None = None, max_images: int | None = None, device: str = "cpu") -> None:
     """Register the album before starting so navigation can always discover it."""
     output_dir.mkdir(parents=True, exist_ok=True)
     marker = output_dir / INCOMPLETE_MARKER
     marker.write_text(
-        json.dumps({"name": name.strip(), "photo_dir": str(photo_dir)}, ensure_ascii=False),
+        json.dumps({"name": name.strip(), "photo_dir": str(photo_dir) if photo_dir else None,
+                    "drive_link": drive_link, "max_images": max_images, "device": device}, ensure_ascii=False),
         encoding="utf-8",
     )
     # Reset counts when updating; previous-run counts must never appear as new progress.
@@ -285,17 +305,17 @@ def remove_album(
     if not _PREPARATION_LOCK.acquire(blocking=False):
         raise ValueError("Um álbum está sendo preparado. Aguarde antes de remover")
     try:
-        from retrieval.adapters.album_jobs import any_preparation_running
+        from retrieval.adapters.album_jobs import preparation_status
 
-        if any_preparation_running(collections_dir):
-            raise ValueError("Um álbum está sendo preparado. Aguarde antes de remover")
         if _is_link_or_junction(output_dir):
             raise ValueError("Não é permitido remover um álbum por um atalho ou vínculo de pasta")
         output_dir = _validate_output(output_dir, collections_dir)
+        if preparation_status(output_dir).get("state") in {"queued", "running"}:
+            raise ValueError("Este álbum está sendo preparado. Aguarde antes de remover")
         manifest = _read_json(output_dir / "collection_manifest.json")
         incomplete = _read_json(output_dir / INCOMPLETE_MARKER)
         recognized_manifest = manifest.get("method") == "photo_collection_preparation"
-        recognized_incomplete = bool(incomplete.get("name") and incomplete.get("photo_dir"))
+        recognized_incomplete = bool(incomplete.get("name") and (incomplete.get("photo_dir") or incomplete.get("drive_link")))
         if not recognized_manifest and not recognized_incomplete:
             raise ValueError("A pasta não foi reconhecida como um álbum preparado pela aplicação")
         stored_paths = (

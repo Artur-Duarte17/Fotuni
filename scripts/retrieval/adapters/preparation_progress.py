@@ -11,6 +11,13 @@ PROGRESS_FILE = ".preparation_progress.json"
 LOG_FILE = ".preparation.log"
 
 
+def record_drive_pause(message: str) -> None:
+    print(message)
+    output = os.environ.get("CIBIR_PROGRESS_DIR")
+    if output:
+        update_progress(Path(output), error=message)
+
+
 def read_progress(output_dir: Path) -> dict:
     try:
         value = json.loads((output_dir / PROGRESS_FILE).read_text(encoding="utf-8"))
@@ -44,19 +51,21 @@ class IndexProgress:
         self.last_write = 0.0
         self.update(0, loading=True)
 
-    def update(self, completed: int, *, loading: bool = False) -> None:
+    def update(self, completed: int, *, loading: bool = False, force: bool = False) -> None:
         if self.output_dir is None:
             return
         now = time.monotonic()
-        if not loading and completed not in (0, self.total) and now - self.last_write < 0.5:
+        if not force and not loading and completed not in (0, self.total) and now - self.last_write < 0.5:
             return
         update_progress(self.output_dir, stage=f"{self.stage}_loading" if loading else self.stage,
                         **{f"{self.stage}_completed": completed, f"{self.stage}_total": self.total})
         self.last_write = now
 
-    def track(self, paths):
-        self.update(0)
-        for number, path in enumerate(paths, start=1):
+    def track(self, paths, *, start=0, on_completed=None):
+        self.update(start, force=True)
+        for number, path in enumerate(paths, start=start + 1):
             yield path
+            if on_completed is not None:
+                on_completed(number)
             # A skipped/unreadable photo was still examined and counts as processed.
             self.update(number)

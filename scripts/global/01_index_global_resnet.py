@@ -20,6 +20,8 @@ from retrieval.adapters.global_model import (
     global_weights_file,
 )
 from project_paths import DATA_DIR, OUTPUTS_DIR
+from retrieval.adapters.drive_checkpoint import DriveCheckpoint
+from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, DriveDownloadPaused, drive_photo_id, materialize_photo, read_drive_inventory
 from retrieval.adapters.files import (
     list_images,
     load_inventory_image_ids,
@@ -44,6 +46,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--input-dir", type=Path, default=DATA_DIR / "raw" / "holidays")
     ap.add_argument("--output-dir", type=Path, default=OUTPUTS_DIR / "global_index")
     ap.add_argument("--max-images", type=int, default=None)
+    ap.add_argument("--drive-inventory", type=Path, help=argparse.SUPPRESS)
     ap.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     ap.add_argument("--weights", choices=["imagenet", "none"], default="imagenet")
     ap.add_argument("--batch-size", type=int, default=32)
@@ -61,12 +64,14 @@ def parse_args() -> argparse.Namespace:
 
 def prepare_image(image_path: Path, transform) -> dict[str, object]:
     try:
-        with open_image(image_path) as image:
-            rgb = oriented_rgb(image, image_path)
-            width, height = image_source_size(rgb)
-            decoded_width, decoded_height = rgb.size
-            decode_policy = rgb.info.get(DECODE_POLICY_KEY, "native")
-            tensor = transform(rgb)
+        with materialize_photo(image_path) as local:
+            with open_image(local) as image:
+                rgb = oriented_rgb(image, local)
+                width, height = image_source_size(rgb)
+                decoded_width, decoded_height = rgb.size
+                decode_policy = rgb.info.get(DECODE_POLICY_KEY, "native")
+                tensor = transform(rgb)
+            image_sha256 = sha256_file(local)
         return {
             "image_path": image_path,
             "tensor": tensor,
@@ -75,9 +80,11 @@ def prepare_image(image_path: Path, transform) -> dict[str, object]:
             "decoded_width": int(decoded_width),
             "decoded_height": int(decoded_height),
             "decode_policy": decode_policy,
-            "sha256": sha256_file(image_path),
+            "sha256": image_sha256,
             "error": None,
         }
+    except DriveDownloadPaused:
+        raise
     except Exception as exc:
         return {
             "image_path": image_path,
@@ -99,7 +106,11 @@ def main() -> int:
     out_dir = args.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    image_paths = list_images(input_dir, max_images=args.max_images)
+    inventory_data = None
+    if args.drive_inventory:
+        image_paths, inventory_data = read_drive_inventory(out_dir.parent, args.drive_inventory)
+    else:
+        image_paths = list_images(input_dir, max_images=args.max_images)
     if not image_paths:
         print(f"[ERRO] No images found in {input_dir}")
         return 1
@@ -121,10 +132,18 @@ def main() -> int:
     embs = []
     failures = []
     reduced_images = []
-    progress = tqdm(total=len(image_paths), desc="Indexing global embeddings", unit="img")
-    preparation.update(0)
+    checkpoint = None
+    offset = 0
+    if inventory_data is not None:
+        checkpoint = DriveCheckpoint(out_dir, inventory_data,
+                                     settings=("global", args.weights, args.device, args.batch_size))
+        groups = {"rows": rows, "failures": failures, "reduced_images": reduced_images}
+        checkpoint.restore(groups, embs)
+        offset = checkpoint.saved
+    progress = tqdm(total=len(image_paths), initial=offset, desc="Indexing global embeddings", unit="img")
+    preparation.update(offset, force=True)
     with ThreadPoolExecutor(max_workers=args.workers) as executor:
-        for batch_start in range(0, len(image_paths), args.batch_size):
+        for batch_start in range(offset, len(image_paths), args.batch_size):
             batch_paths = image_paths[batch_start : batch_start + args.batch_size]
             prepared = list(executor.map(lambda path: prepare_image(path, transform), batch_paths))
             valid = [item for item in prepared if item["error"] is None]
@@ -160,7 +179,7 @@ def main() -> int:
                     image_id = (
                         inventory_ids[img_path.resolve()]
                         if inventory_ids is not None
-                        else stable_image_id(img_path, input_dir)
+                        else drive_photo_id(img_path) or stable_image_id(img_path, input_dir)
                     )
                     label = "" if args.no_label_from_parent else parent_label(img_path)
                     rows.append(
@@ -176,8 +195,11 @@ def main() -> int:
                         }
                     )
                     embs.append(embedding)
+            completed = batch_start + len(batch_paths)
+            if checkpoint is not None:
+                checkpoint.save(completed, groups, embs)
             progress.update(len(batch_paths))
-            preparation.update(min(batch_start + len(batch_paths), len(image_paths)))
+            preparation.update(completed)
     progress.close()
 
     if not embs:
@@ -211,10 +233,12 @@ def main() -> int:
             "workers": args.workers,
             "split": args.split,
             "label_from_parent": not args.no_label_from_parent,
-            "image_id_source": "inventory_csv" if inventory_path else "stable_path_hash",
+            "image_id_source": "drive_id" if args.drive_inventory else (
+                "inventory_csv" if inventory_path else "stable_path_hash"),
             "oversized_jpeg_policy": LARGE_JPEG_POLICY,
         },
-        inputs={"input_directory": input_dir, "inventory_csv": inventory_path,
+        inputs={"input_directory": None if args.drive_inventory else input_dir, "inventory_csv": inventory_path,
+                **({"drive_inventory": args.drive_inventory} if args.drive_inventory else {}),
                 "global_weights": global_weights_file(args.weights)},
         result_files=result_files,
         extra={
@@ -238,4 +262,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except DriveDownloadPaused as exc:
+        from retrieval.adapters.preparation_progress import record_drive_pause
+        record_drive_pause(str(exc))
+        raise SystemExit(DRIVE_PAUSE_EXIT)

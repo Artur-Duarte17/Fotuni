@@ -1,0 +1,1483 @@
+openapi: 3.1.0
+info:
+  title: API do Fotuni para galeria privada
+  version: 0.2.0
+  description: Rascunho do MVP individual. A conta autenticada acessa os próprios eventos e os recursos
+    associados a eles.
+servers:
+  - url: /v1
+security:
+  - bearerAuth: []
+paths:
+  /me:
+    get:
+      operationId: getCurrentUser
+      tags:
+        - Identidade
+      summary: Consultar a conta autenticada
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - displayName
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  displayName:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Error'
+  /events:
+    post:
+      operationId: createEvent
+      tags:
+        - Eventos
+      summary: Criar um evento
+      description: O evento pertence à conta autenticada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+      responses:
+        '201':
+          description: Recurso criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listEvents
+      tags:
+        - Eventos
+      summary: Listar galerias próprias
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 24
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Event'
+                  nextCursor:
+                    type:
+                      - string
+                      - 'null'
+        '401':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getEvent
+      tags:
+        - Eventos
+      summary: Consultar um evento
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/sections:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createSection
+      tags:
+        - Fotos
+      summary: Criar uma seção
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+      responses:
+        '201':
+          description: Recurso criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Section'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listSections
+      tags:
+        - Seções
+      summary: Listar seções do evento
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Section'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/photos:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPhotos
+      tags:
+        - Fotos
+      summary: Listar fotos prontas
+      description: Cursor opaco e vinculado aos filtros da consulta. A lista segue a ordem da seção e usa o
+        ID para desempate.
+      parameters:
+        - name: sectionId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: selected
+          in: query
+          description: Filtra pelo estado da seleção da titular.
+          schema:
+            type: boolean
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 24
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoPage'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/photos/{photoId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updatePhoto
+      tags:
+        - Fotos
+      summary: Atualizar organização ou seleção
+      description: Fornecer ao menos um campo mutável. Responder 409 se a versão mudou.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - version
+              properties:
+                version:
+                  type: integer
+                  minimum: 1
+                sectionId:
+                  type: string
+                  format: uuid
+                selected:
+                  type: boolean
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Photo'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/uploads:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: reserveUpload
+      tags:
+        - Upload
+      summary: Reservar o envio de uma foto
+      description: Reserva cota e devolve a instrução para envio ao armazenamento. Repetir chave e payload
+        reaproveita a reserva. Payload divergente para a mesma chave retorna 409.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - sectionId
+                - fileName
+                - contentType
+                - sizeBytes
+              properties:
+                sectionId:
+                  type: string
+                  format: uuid
+                fileName:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                contentType:
+                  type: string
+                  enum:
+                    - image/jpeg
+                    - image/png
+                    - image/bmp
+                    - image/webp
+                    - image/heic
+                    - image/heif
+                    - application/octet-stream
+                  description: Tipo declarado. Usar octet-stream quando indisponível. O worker verifica
+                    o formato real.
+                sizeBytes:
+                  type: integer
+                  format: int64
+                  minimum: 1
+      responses:
+        '201':
+          description: Recurso criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadReservation'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/uploads/{uploadId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getUpload
+      tags:
+        - Upload
+      summary: Consultar o estado de um upload
+      description: A consulta permite retomar pela etapa pendente. A foto só é retornada na listagem após o
+        processamento.
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Upload'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/uploads/{uploadId}/complete:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: uploadId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: completeUpload
+      tags:
+        - Upload
+      summary: Confirmar um arquivo enviado
+      description: A mesma reserva confirmada reapresenta seu estado. Validar objeto e tamanho e criar no máximo
+        um trabalho por reserva.
+      responses:
+        '202':
+          description: Trabalho aceito para processamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Upload'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '410':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/photos/{photoId}/access:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: authorizePhotoAccess
+      tags:
+        - Fotos
+      summary: Autorizar leitura temporária de uma variante
+      description: Verifica a titularidade e concede acesso temporário à variante solicitada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - variant
+              properties:
+                variant:
+                  type: string
+                  enum:
+                    - thumbnail
+                    - preview
+                    - original
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/person-groups:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPersonGroups
+      tags:
+        - Coleções
+      summary: Listar coleções por pessoa
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 24
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PersonGroup'
+                  nextCursor:
+                    type:
+                      - string
+                      - 'null'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createPersonGroup
+      tags:
+        - Coleções
+      summary: Confirmar coleção a partir das sugestões revisadas
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - searchId
+                - photoIds
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                searchId:
+                  type: string
+                  format: uuid
+                photoIds:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  minItems: 1
+                  uniqueItems: true
+                  description: IDs escolhidos entre as sugestões da consulta concluída.
+      responses:
+        '201':
+          description: Recurso criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonGroup'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+      description: Usa a referência e a sensibilidade da consulta pronta. A atualização começa desativada.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+  /events/{eventId}/person-groups/{groupId}/photos:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPersonGroupPhotos
+      tags:
+        - Coleções
+      summary: Listar fotos de um grupo
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 24
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoPage'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/person-groups/{groupId}/photos/{photoId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: addPhotoToGroup
+      tags:
+        - Coleções
+      summary: Adicionar manualmente foto à coleção existente
+      description: Repetir a associação preserva um vínculo único.
+      responses:
+        '204':
+          description: Operação concluída
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removePhotoFromGroup
+      tags:
+        - Coleções
+      summary: Remover foto da coleção e bloquear inclusão automática
+      description: A remoção afeta somente o vínculo. Repetir a operação preserva o estado final.
+      responses:
+        '204':
+          description: Operação concluída
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/exports:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: requestEventExport
+      tags:
+        - Exportação
+      summary: Solicitar ZIP da seleção ou do evento
+      description: Congela os originais no escopo informado. A seleção contém apenas fotos prontas do
+        mesmo evento. Repetir chave e pedido preserva o trabalho.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        '202':
+          description: Trabalho aceito para processamento
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required:
+                    - scope
+                  properties:
+                    scope:
+                      type: string
+                      const: event
+                  additionalProperties: false
+                - type: object
+                  required:
+                    - scope
+                    - photoIds
+                  properties:
+                    scope:
+                      type: string
+                      const: selection
+                    photoIds:
+                      type: array
+                      items:
+                        type: string
+                        format: uuid
+                      minItems: 1
+                      uniqueItems: true
+                  additionalProperties: false
+  /events/{eventId}/exports/{exportId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: exportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getExport
+      tags:
+        - Exportação
+      summary: Consultar a geração do ZIP
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/exports/{exportId}/access:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: exportId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: authorizeExportDownload
+      tags:
+        - Exportação
+      summary: Autorizar retirada do ZIP
+      description: Revalida a titularidade e a validade do pacote. Retorna 409 se ainda não estiver pronto.
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transfer'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '410':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/person-groups/{groupId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: groupId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: setDynamicCollection
+      tags:
+        - Coleções
+      summary: Ativar, pausar ou religar a coleção
+      description: Ao religar, verifica os envios pendentes da pausa. Respeita remoções manuais. Repetir
+        o mesmo estado não repete inclusões.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - dynamicEnabled
+              properties:
+                dynamicEnabled:
+                  type: boolean
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonGroup'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/face-references:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: prepareFaceReference
+      tags:
+        - Busca facial
+      summary: Preparar uma foto de referência
+      description: Recebe o ID de uma foto pronta do evento ou uma imagem externa para detectar rostos.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - photoId
+              properties:
+                photoId:
+                  type: string
+                  format: uuid
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '202':
+          description: Trabalho aceito
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaceReference'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/face-references/{referenceId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: referenceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getFaceReference
+      tags:
+        - Busca facial
+      summary: Consultar a referência e os rostos detectados
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaceReference'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/face-searches:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: startFaceSearch
+      tags:
+        - Busca facial
+      summary: Buscar pelo rosto escolhido
+      description: Ajustar a sensibilidade cria outra consulta. O rosto pertence à referência pronta.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - referenceId
+                - faceId
+                - sensitivity
+              properties:
+                referenceId:
+                  type: string
+                  format: uuid
+                faceId:
+                  type: string
+                  format: uuid
+                sensitivity:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                  description: Valores maiores ampliam a busca. O mapeamento depende da calibração.
+      responses:
+        '202':
+          description: Trabalho aceito
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaceSearch'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/face-searches/{searchId}:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: searchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getFaceSearch
+      tags:
+        - Busca facial
+      summary: Consultar estado e sugestões da busca
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 24
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FaceSearch'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /events/{eventId}/photos/{photoId}/similar:
+    parameters:
+      - name: eventId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: photoId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: findSimilarPhotos
+      tags:
+        - Fotos
+      summary: Listar fotos parecidas para comparar
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 24
+      description: Busca por imagem inteira dentro do evento, excluindo a foto consultada. Retorna 409
+        se a referência ainda não está pronta para busca.
+      responses:
+        '200':
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - nextCursor
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PhotoSuggestion'
+                  nextCursor:
+                    type:
+                      - string
+                      - 'null'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token de sessão no ambiente de teste. O provedor definitivo permanece em avaliação.
+  responses:
+    Error:
+      description: Erro com código estável e identificador de correlação.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Event:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+    Section:
+      type: object
+      required:
+        - id
+        - eventId
+        - name
+        - position
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        position:
+          type: integer
+          minimum: 0
+    Photo:
+      type: object
+      required:
+        - id
+        - eventId
+        - sectionId
+        - fileName
+        - version
+        - selected
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        sectionId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        selected:
+          type: boolean
+    PhotoPage:
+      type: object
+      required:
+        - items
+        - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+    Upload:
+      type: object
+      required:
+        - id
+        - eventId
+        - state
+        - photoId
+        - errorCode
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+            - reserved
+            - queued
+            - processing
+            - ready
+            - failed
+            - expired
+        photoId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        errorCode:
+          type:
+            - string
+            - 'null'
+    UploadReservation:
+      type: object
+      required:
+        - upload
+        - transfer
+      properties:
+        upload:
+          $ref: '#/components/schemas/Upload'
+        transfer:
+          $ref: '#/components/schemas/Transfer'
+    Transfer:
+      type: object
+      required:
+        - url
+        - method
+        - expiresAt
+        - headers
+      properties:
+        url:
+          type: string
+          format: uri
+        method:
+          type: string
+          enum:
+            - GET
+            - PUT
+        expiresAt:
+          type: string
+          format: date-time
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+    PersonGroup:
+      type: object
+      required:
+        - id
+        - eventId
+        - name
+        - dynamicEnabled
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        dynamicEnabled:
+          type: boolean
+    Export:
+      type: object
+      required:
+        - id
+        - eventId
+        - state
+        - expiresAt
+        - errorCode
+        - scope
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+            - queued
+            - processing
+            - ready
+            - failed
+            - expired
+        expiresAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        errorCode:
+          type:
+            - string
+            - 'null'
+        scope:
+          type: string
+          enum:
+            - event
+            - selection
+    Error:
+      type: object
+      required:
+        - code
+        - message
+        - correlationId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+    PhotoSuggestion:
+      type: object
+      required:
+        - photo
+      properties:
+        photo:
+          $ref: '#/components/schemas/Photo'
+    DetectedFace:
+      type: object
+      required:
+        - id
+        - box
+      properties:
+        id:
+          type: string
+          format: uuid
+        box:
+          type: array
+          items:
+            type: number
+            minimum: 0
+            maximum: 1
+          minItems: 4
+          maxItems: 4
+          description: Coordenadas normalizadas x, y, largura e altura com orientação aplicada.
+    FaceReference:
+      type: object
+      required:
+        - id
+        - state
+        - faces
+        - errorCode
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+            - queued
+            - processing
+            - ready
+            - failed
+        faces:
+          type: array
+          items:
+            $ref: '#/components/schemas/DetectedFace'
+        errorCode:
+          type:
+            - string
+            - 'null'
+    FaceSearch:
+      type: object
+      required:
+        - id
+        - state
+        - items
+        - nextCursor
+        - errorCode
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+            - queued
+            - processing
+            - ready
+            - failed
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhotoSuggestion'
+        nextCursor:
+          type:
+            - string
+            - 'null'
+        errorCode:
+          type:
+            - string
+            - 'null'

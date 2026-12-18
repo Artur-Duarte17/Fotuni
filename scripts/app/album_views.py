@@ -12,9 +12,23 @@ from app.components import show_user_error
 from retrieval.adapters import album_store
 from retrieval.adapters.album_store import Album, AlbumPreparationError
 from retrieval.adapters.album_jobs import any_preparation_running, preparation_status, start_album_preparation
+from retrieval.adapters.drive_resume import resume_drive_album
 from retrieval.adapters.preparation_progress import LOG_FILE
 
 ALBUM_ACTIONS = ["Álbuns cadastrados", "Preparar / atualizar", "Remover"]
+
+
+def album_drive_source(album: Album | None) -> tuple[str | None, int | None]:
+    if album is None:
+        return None, None
+    try:
+        return album.drive_link, album.max_images
+    except AttributeError:
+        # Streamlit can reload this screen while an older album adapter is still in memory.
+        pending = album_store._read_json(album.output_dir / album_store.INCOMPLETE_MARKER)
+        manifest = album_store._read_json(album.output_dir / "collection_manifest.json")
+        source = pending or manifest.get("configuration", {})
+        return source.get("drive_link"), source.get("max_images")
 
 
 def show_album_preparation_summary(album: Album, *, key_prefix: str) -> None:
@@ -53,7 +67,7 @@ def show_album_preparation_summary(album: Album, *, key_prefix: str) -> None:
 
 
 @st.fragment(run_every=2)
-def show_preparation_monitor() -> None:
+def show_preparation_monitor(device: str = "cpu") -> None:
     albums = album_store.discover_albums()
     tracked = st.session_state.get("tracked_preparation")
     previous = st.session_state.get("preparation_states", {})
@@ -82,6 +96,7 @@ def show_preparation_monitor() -> None:
             else:
                 labels = {
                     "starting": "Iniciando a preparação…",
+                    "drive_listing": "Localizando fotos no Google Drive…",
                     "face_loading": "Etapa 1 de 2 · Carregando a análise de rostos…",
                     "face": "Etapa 1 de 2 · Analisando os rostos",
                     "global_loading": "Etapa 2 de 2 · Carregando a análise das imagens…",
@@ -91,8 +106,10 @@ def show_preparation_monitor() -> None:
                 if state in {"queued", "running"}:
                     st.info(labels.get(progress.get("stage"), "Preparação em andamento…"))
                     st.caption("Você pode navegar ou fechar esta aba e voltar. Mantenha a aplicação e o computador ligados.")
+                elif state == "paused":
+                    st.warning(progress.get("error") or "Downloads do Drive pausados. Você pode tentar continuar mais tarde.")
                 elif state == "failed":
-                    st.error("A preparação não foi concluída. Confira a pasta das fotos e use Preparar novamente.")
+                    st.error("A preparação não foi concluída. Confira o acesso às fotos e use Preparar novamente.")
                     if progress.get("error"):
                         with st.expander("Motivo informado pela preparação"):
                             st.text(progress["error"])
@@ -108,8 +125,18 @@ def show_preparation_monitor() -> None:
                 if progress.get("legacy"):
                     st.caption("Esta preparação começou antes do acompanhamento detalhado; a contagem parcial não está disponível.")
                 if state not in {"queued", "running"}:
-                    if st.button("Preparar novamente", key=f"monitor_retry_{key}", on_click=open_album_action,
-                                 args=("Preparar / atualizar", key)):
+                    drive_link, _ = album_drive_source(album)
+                    if drive_link:
+                        if st.button("Continuar preparação", key=f"monitor_retry_{key}"):
+                            try:
+                                resume_drive_album(album.output_dir, device=device)
+                            except OSError as exc:
+                                show_user_error("Não foi possível continuar a preparação.", exc)
+                            else:
+                                st.session_state["tracked_preparation"] = key
+                                st.rerun()
+                    elif st.button("Preparar novamente", key=f"monitor_retry_{key}", on_click=open_album_action,
+                                   args=("Preparar / atualizar", key)):
                         st.rerun()
                     log_path = album.output_dir / LOG_FILE
                     if log_path.is_file():
@@ -127,11 +154,12 @@ def show_preparation_monitor() -> None:
 
 def show_album_list(albums: list[Album]) -> None:
     if not albums:
-        st.info("Seu primeiro álbum começa com uma pasta de fotos neste computador.")
+        st.info("Adicione uma pasta de fotos deste computador ou do Google Drive.")
         st.button("Preparar meu primeiro álbum", type="primary", on_click=open_album_action, args=("Preparar / atualizar",))
         return
     for album in albums:
         available = album.photo_dir is None or album.photo_dir.is_dir()
+        drive_link, max_images = album_drive_source(album)
         running = not album.ready and preparation_status(album.output_dir).get("state") in {"queued", "running"}
         with st.container(border=True):
             description, actions = st.columns([3, 2])
@@ -148,7 +176,11 @@ def show_album_list(albums: list[Album]) -> None:
                     indexed = summary.get("images_indexed")
                     if indexed is not None:
                         st.caption(f"{indexed} fotos disponíveis para busca visual")
-                if album.photo_dir:
+                if drive_link:
+                    st.link_button("Abrir pasta no Google Drive", drive_link)
+                    if max_images is not None:
+                        st.caption(f"Amostra de até {max_images} fotos")
+                elif album.photo_dir:
                     st.caption(f"Pasta original: {album.photo_dir}")
             key = str(album.output_dir)
             with actions:
@@ -171,15 +203,23 @@ def show_album_preparation(albums: list[Album], device: str) -> None:
                            f"Atualizar {by_key[item].name}" if by_key[item].ready else f"Preparar: {by_key[item].name}"))
     selected = by_key.get(key)
     running = any_preparation_running()
+    saved_drive_link, _ = album_drive_source(selected)
+    drive = st.radio("Origem das fotos", ["Pasta no computador", "Link do Google Drive"],
+                     index=int(bool(saved_drive_link)), key=f"album_source_{key}",
+                     horizontal=True) == "Link do Google Drive"
     with st.form(f"album_preparation_{key}"):
         name = st.text_input("Nome do álbum", value=selected.name if selected else "", key=f"album_name_{key}", placeholder="Ex.: Família ou Viagem")
         name_error = st.empty()
-        folder = st.text_input("Pasta com as fotos neste computador", value=str(selected.photo_dir) if selected and selected.photo_dir else "",
-                               key=f"album_folder_{key}", placeholder=r"C:\Users\SeuNome\Pictures\Meu álbum",
-                               help="Copie o endereço da pasta no Explorador de Arquivos e cole aqui. As subpastas também serão lidas.")
+        if drive:
+            folder = st.text_input("Link da pasta do Google Drive",
+                                   value=saved_drive_link or "",
+                                   key=f"album_drive_link_{key}", placeholder="https://drive.google.com/drive/folders/…")
+            st.caption("Use um link que permita leitura sem login. A preparação inclui todas as fotos compatíveis da pasta e das subpastas.")
+        else:
+            folder = st.text_input("Pasta com as fotos neste computador", value=str(selected.photo_dir) if selected and selected.photo_dir else "",
+                                   key=f"album_folder_{key}", placeholder=r"C:\Users\SeuNome\Pictures\Meu álbum",
+                                   help="Copie o endereço da pasta no Explorador de Arquivos e cole aqui. As subpastas também serão lidas.")
         folder_error = st.empty()
-        st.caption("Campos obrigatórios: nome e pasta. Copie o endereço da pasta no Explorador de Arquivos e cole acima.")
-        st.caption("Seus originais ficam intactos. A preparação cria os dados de busca neste computador.")
         st.caption("Fotos compatíveis: JPG/JPEG, PNG, BMP, WebP e HEIC/HEIF. Vídeos não são incluídos.")
         if selected:
             st.info("A atualização refaz os dados de busca deste álbum. Aguarde a conclusão para voltar a buscar.")
@@ -194,16 +234,18 @@ def show_album_preparation(albums: list[Album], device: str) -> None:
         name_error.error("Dê um nome ao álbum, por exemplo: Viagem.")
         invalid = True
     if not folder.strip():
-        folder_error.error("Informe a pasta que contém suas fotografias.")
+        folder_error.error("Informe o link da pasta do Google Drive." if drive else "Informe a pasta que contém suas fotografias.")
         invalid = True
-    elif not Path(folder.strip().strip('"')).is_dir():
+    elif not drive and not Path(folder.strip().strip('"')).is_dir():
         folder_error.error("Esta pasta não foi encontrada. Copie o endereço no Explorador de Arquivos e confira se a unidade está conectada.")
         invalid = True
     if invalid:
         return
     try:
         output = selected.output_dir if selected else album_store.album_output_dir(name)
-        start_album_preparation(Path(folder.strip().strip('"')), output, name, device=device, overwrite=selected is not None)
+        options = {"drive_link": folder.strip()} if drive else {}
+        photo_dir = None if drive else Path(folder.strip().strip('"'))
+        start_album_preparation(photo_dir, output, name, device=device, overwrite=selected is not None, **options)
     except ValueError as exc:
         st.error(str(exc))
         return

@@ -244,6 +244,7 @@ referencing==0.37.0
     #   jsonschema-specifications
     # from https://pypi.org/simple
 requests==2.34.2
+    # via -r requirements/experiment-gpu.in
     # via
     #   insightface
     #   kagglehub

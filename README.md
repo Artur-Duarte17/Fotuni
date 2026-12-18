@@ -8,11 +8,12 @@ A interface é construída com Streamlit. A indexação, os descritores e as bus
 
 ## Funcionalidades
 
-- Cadastro, preparação, atualização e remoção de álbuns.
+- Cadastro, preparação, atualização e remoção de álbuns de pastas locais ou do Google Drive.
 - Busca facial para localizar fotografias de uma pessoa selecionada.
 - Busca visual global para encontrar imagens parecidas com uma referência.
 - Perfil de pesquisa com fusão experimental entre busca facial e visual.
 - Resultados ordenados, paginação e visualização da localização do arquivo original.
+- Exportação dos resultados da busca facial em ZIP, em partes de até 128 MiB.
 - Acompanhamento da preparação dos índices, com estado e diagnóstico de falhas.
 
 ## Tecnologias e abordagem
@@ -28,13 +29,13 @@ O Fotuni utiliza modelos previamente treinados. Ele não treina uma nova rede du
 
 ## Como funciona
 
-1. O usuário cadastra um álbum e informa a pasta local das fotografias.
+1. O usuário cadastra um álbum e informa a pasta local das fotografias ou um link do Google Drive que permita listar e baixar os arquivos sem login.
 2. O Fotuni prepara os índices facial e visual.
 3. Na busca, o usuário escolhe o álbum, o tipo de pesquisa e uma imagem de referência.
 4. Na busca facial, seleciona o rosto detectado que deseja localizar.
 5. A aplicação calcula a similaridade, ordena os resultados e permite percorrê-los por páginas.
 
-Os índices de cada álbum ficam separados em `outputs/collections`. A preparação não copia nem faz backup das fotografias originais. Os arquivos originais precisam continuar disponíveis no computador.
+Os índices de cada álbum ficam separados em `outputs/collections`. Os arquivos originais precisam continuar disponíveis na origem. Para álbuns do Drive, a preparação lê temporários descartados após o uso, e as prévias e o ZIP consultam os originais sob demanda. Se a cota de download interromper a preparação, o Fotuni mantém o inventário e os lotes de indexação já salvos para retomada.
 
 ## Executar localmente
 
@@ -99,5 +100,6 @@ Os testes funcionais verificam o comportamento da aplicação. Eles não medem, 
 - [Arquitetura da aplicação](docs/arquitetura_software.md)
 - [Ambiente e dependências](requirements/README.md)
 - [Documentação de uso e testes](docs/README.md)
+- [Documentação do produto](docs/produto/README.md)
 - [Fotografias, modelos e privacidade](docs/dados_modelos_privacidade.md)
 - [Organização da aplicação e dos materiais de pesquisa](docs/organizacao_aplicacao_20261021.md)

@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from project_paths import DATA_DIR, OUTPUTS_DIR
+from retrieval.adapters.drive_checkpoint import DriveCheckpoint
+from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, DriveDownloadPaused, drive_photo_id, materialize_photo, read_drive_inventory
 from retrieval.adapters.face_model import build_face_app, face_model_files, face_runtime
 from retrieval.adapters.files import (
     list_images,
@@ -33,6 +35,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--input-dir", type=Path, default=DATA_DIR / "raw" / "lfw")
     ap.add_argument("--output-dir", type=Path, default=OUTPUTS_DIR / "face_index")
     ap.add_argument("--max-images", type=int, default=None)
+    ap.add_argument("--drive-inventory", type=Path, help=argparse.SUPPRESS)
     ap.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     ap.add_argument("--det-size", type=int, default=640)
     ap.add_argument("--split", default="index")
@@ -52,7 +55,11 @@ def main() -> int:
     out_dir = args.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    image_paths = list_images(input_dir, max_images=args.max_images)
+    inventory_data = None
+    if args.drive_inventory:
+        image_paths, inventory_data = read_drive_inventory(out_dir.parent, args.drive_inventory)
+    else:
+        image_paths = list_images(input_dir, max_images=args.max_images)
     if not image_paths:
         print(f"[ERRO] No images found in {input_dir}")
         return 1
@@ -71,9 +78,37 @@ def main() -> int:
     n_read_fail = 0
     n_no_face = 0
     n_no_emb = 0
+    offset = 0
+    save_batch = None
+    if inventory_data is not None:
+        checkpoint = DriveCheckpoint(out_dir, inventory_data, settings=("face", args.det_size, args.device))
+        groups = {"rows": rows}
+        stats = checkpoint.restore(groups, embs)
+        n_read_fail = stats.get("read_failures", 0)
+        n_no_face = stats.get("no_face", 0)
+        n_no_emb = stats.get("no_embedding", 0)
+        offset = checkpoint.saved
 
-    for img_path in preparation.track(tqdm(image_paths, desc="Indexing faces", unit="img")):
-        img = read_image_bgr(img_path)
+        def save_batch(completed):
+            if completed % 32 == 0 or completed == len(image_paths):
+                checkpoint.save(completed, groups, embs, stats={
+                    "read_failures": n_read_fail, "no_face": n_no_face, "no_embedding": n_no_emb,
+                })
+
+    remaining = tqdm(image_paths[offset:], total=len(image_paths), initial=offset,
+                     desc="Indexing faces", unit="img")
+    for img_path in preparation.track(remaining, start=offset, on_completed=save_batch):
+        try:
+            with materialize_photo(img_path) as local:
+                img = read_image_bgr(local)
+                image_sha256 = sha256_file(local) if img is not None else ""
+        except DriveDownloadPaused:
+            raise
+        except OSError as exc:
+            if not args.drive_inventory:
+                raise
+            print(f"[WARN] {img_path.name}: {exc}")
+            img = None
         if img is None:
             n_read_fail += 1
             continue
@@ -81,9 +116,8 @@ def main() -> int:
         image_id = (
             inventory_ids[img_path.resolve()]
             if inventory_ids is not None
-            else stable_image_id(img_path, input_dir)
+            else drive_photo_id(img_path) or stable_image_id(img_path, input_dir)
         )
-        image_sha256 = sha256_file(img_path)
         identity = "" if args.no_identity_from_parent else parent_label(img_path)
 
         faces = sorted_faces(app.get(img))
@@ -120,13 +154,17 @@ def main() -> int:
             )
             embs.append(emb.astype(np.float32))
 
-    if not embs:
+    if not embs and not args.drive_inventory:
         print("[ERRO] No face embeddings were extracted.")
         print(f"[INFO] read_fail={n_read_fail} no_face={n_no_face} no_emb={n_no_emb}")
         return 1
 
-    E = np.vstack(embs).astype(np.float32)
-    meta = pd.DataFrame(rows)
+    E = np.vstack(embs).astype(np.float32) if embs else np.empty((0, 512), dtype=np.float32)
+    meta = pd.DataFrame(rows, columns=[
+        "face_id", "image_id", "image_path", "sha256", "face_index",
+        "bbox_x1", "bbox_y1", "bbox_x2", "bbox_y2", "det_score",
+        "embedding_row", "identity", "split", "width", "height",
+    ])
     embeddings_path = out_dir / "face_embeddings.npy"
     metadata_path = out_dir / "face_metadata.csv"
     np.save(embeddings_path, E)
@@ -141,9 +179,12 @@ def main() -> int:
             "det_size": args.det_size,
             "split": args.split,
             "identity_from_parent": not args.no_identity_from_parent,
-            "image_id_source": "inventory_csv" if inventory_path else "stable_path_hash",
+            "image_id_source": "drive_id" if args.drive_inventory else (
+                "inventory_csv" if inventory_path else "stable_path_hash"),
         },
-        inputs={"input_directory": input_dir, "inventory_csv": inventory_path, **face_model_files(app)},
+        inputs={"input_directory": None if args.drive_inventory else input_dir, "inventory_csv": inventory_path,
+                **({"drive_inventory": args.drive_inventory} if args.drive_inventory else {}),
+                **face_model_files(app)},
         result_files={"embeddings": embeddings_path, "metadata": metadata_path},
         extra={
             "images_scanned": len(image_paths),
@@ -165,4 +206,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except DriveDownloadPaused as exc:
+        from retrieval.adapters.preparation_progress import record_drive_pause
+        record_drive_pause(str(exc))
+        raise SystemExit(DRIVE_PAUSE_EXIT)

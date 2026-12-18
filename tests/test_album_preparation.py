@@ -65,11 +65,16 @@ class AlbumPreparationTests(unittest.TestCase):
     def test_preparation_command_reuses_project_python_and_cli(self):
         command = preparation_command(Path("photos"), Path("indexes"), "Família", "cpu", False)
         self.assertEqual(command[0], sys.executable)
-        self.assertIn("--collection-name", command)
+        self.assertIn("--collection-name=Família", command)
         self.assertNotIn("--overwrite", command)
-        self.assertNotIn("--max-images", command)
+        self.assertFalse(any(argument.startswith("--max-images=") for argument in command))
         update = preparation_command(Path("photos"), Path("indexes"), "Família", "cpu", True)
         self.assertEqual(update[-1], "--overwrite")
+
+    def test_preparation_command_binds_option_like_album_name_as_a_value(self):
+        command = preparation_command(Path("photos"), Path("indexes"), "--overwrite", "cpu", False)
+        self.assertIn("--collection-name=--overwrite", command)
+        self.assertNotIn("--overwrite", command)
 
     def test_successful_preparation_preserves_photos_and_removes_incomplete_marker(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -137,7 +137,7 @@ def show_empty_search() -> None:
         st.subheader("Suas fotos, prontas para reencontrar")
         st.write("Comece com uma pasta de fotografias deste computador. Prepare uma vez e volte sempre que quiser buscar.")
         steps = st.columns(3)
-        steps[0].markdown("**Prepare seu álbum**\n\nDê um nome e informe a pasta das fotos.")
+        steps[0].markdown("**Prepare seu álbum**\n\nDê um nome e informe uma pasta local ou um link do Google Drive.")
         steps[1].markdown("**Escolha uma referência**\n\nEnvie uma foto da pessoa ou da imagem que procura.")
         steps[2].markdown("**Reencontre o momento**\n\nConfira as fotos e abra uma prévia maior.")
         st.button("Preparar meu primeiro álbum", type="primary", on_click=open_album_action, args=("Preparar / atualizar",))
@@ -257,7 +257,7 @@ def main() -> None:
     st.title(page)
     st.caption("Reencontre uma pessoa ou uma imagem parecida nas suas fotografias." if page == "Buscar fotos" else
                "Prepare e gerencie suas pastas de fotos. Os originais continuam onde estão.")
-    show_preparation_monitor()
+    show_preparation_monitor(device)
     notice = st.session_state.pop("app_notice", None)
     if notice:
         st.success(notice)

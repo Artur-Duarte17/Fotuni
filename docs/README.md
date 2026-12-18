@@ -1,12 +1,18 @@
 # Documentação da aplicação
 
+## Produto Fotuni
+
+O [índice da documentação por marcos](produto/README.md) apresenta o estado do produto, os rascunhos e as condições para avançar.
+
+## Aplicação local de pesquisa
+
 - [Como executar e usar](../README.md).
 - [Arquitetura e responsabilidades](arquitetura_software.md).
 - [Fotografias, modelos e dados locais](dados_modelos_privacidade.md).
 - [Organização da aplicação e dos materiais de pesquisa](organizacao_aplicacao_20261021.md).
 - [Ambiente e dependências](../requirements/README.md).
 
-Índices externos devem apontar para fotografias que continuem disponíveis no computador. Os índices não substituem nem armazenam cópias de segurança dos arquivos originais.
+Os originais precisam continuar disponíveis na origem. Índices externos de pastas locais apontam para fotografias no computador. Em álbuns do Drive, as prévias e os downloads exigem acesso ao link original.
 
 ## Verificação funcional com fotografias reais
 
