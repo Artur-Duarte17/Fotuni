@@ -1,16 +1,11 @@
-# Organização atual da aplicação e da monografia
+# Organização da aplicação e dos materiais de pesquisa
 
-Atualizada em 22/10/2026.
+Atualizado em dezembro de 2026.
 
-- Aplicação e Git: `C:\Projeto_de_Pesquisa`.
-- Monografia e materiais de apoio: `C:\Projeto_de_Pesquisa_arquivo_local\01_Monografia`.
-- Código e documentação atuais são referenciados diretamente a partir da monografia, por links e atalho.
-- A referência científica completa permanece em `C:\Projeto_de_Pesquisa_arquivo_local\02_Backup_Completo_da_Pesquisa\CIBIR_Backup_Privado_2026-10-21_e290bcf.zip`.
+Este repositório contém o código-fonte atual da aplicação Fotuni e a documentação necessária para executá-la, compreender sua arquitetura e validar seu comportamento.
 
-A cópia completa descompactada do projeto foi removida após a conferência dos 16.108 arquivos contra o ZIP e a validação de seu SHA-512. A pasta da monografia contém LaTeX, PDF, figuras, tabelas, referências, pacote Overleaf e evidências documentais. Artigos e relatórios separados estão no histórico.
+A monografia, os materiais acadêmicos de apoio, os conjuntos de dados privados, as evidências de avaliação e os arquivos históricos de pesquisa são mantidos separadamente e não fazem parte deste repositório público.
 
-O texto e os resultados acadêmicos mantêm sua proveniência. Atualizar a aplicação não modifica automaticamente as conclusões ou as métricas da monografia. Para recuperar uma execução histórica, siga as instruções do backup e use um destino novo.
+A aplicação e a pesquisa possuem ciclos de atualização diferentes. Alterar o código não atualiza automaticamente a monografia, as métricas ou as conclusões científicas. Resultados de pesquisa devem permanecer vinculados ao protocolo, aos dados e à versão do código utilizados em cada avaliação.
 
-Os relatórios anteriores de organização e testes permanecem em `03_Relatorios_e_Auditorias`. Seus caminhos descrevem o estado de cada data. A organização atual está documentada em `2026-10-22_Monografia_Sem_Copia_da_Aplicacao`.
-
-O ambiente Python, a aplicação em uso, o Git e as fotografias originais permanecem nos caminhos existentes. Esta manutenção não faz commit/push automaticamente.
+Fotografias originais, recortes, índices, descritores, pesos de modelos e outros dados privados não devem ser publicados neste repositório. O arquivo `.gitignore` exclui os principais diretórios de dados e saídas geradas, mas cada novo arquivo deve ser revisado antes de um commit.

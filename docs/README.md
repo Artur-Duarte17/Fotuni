@@ -2,28 +2,30 @@
 
 ## Produto Fotuni
 
-Comece pelo [índice da documentação por marcos](produto/README.md). O índice identifica o marco atual, os rascunhos e as condições para avançar.
+O [índice da documentação por marcos](produto/README.md) apresenta o estado do produto, os rascunhos e as condições para avançar.
 
 ## Aplicação local de pesquisa
 
-- [Como abrir e usar](../README.md).
+- [Como executar e usar](../README.md).
 - [Arquitetura e responsabilidades](arquitetura_software.md).
-- [Interface da aplicação local](interface_fotuni.md).
 - [Fotografias, modelos e dados locais](dados_modelos_privacidade.md).
-- [Separação da aplicação e da pesquisa](organizacao_aplicacao_20261021.md).
+- [Organização da aplicação e dos materiais de pesquisa](organizacao_aplicacao_20261021.md).
 - [Ambiente e dependências](../requirements/README.md).
 
-Índices externos devem apontar para fotografias disponíveis. As instruções de restauração do ZIP preservado permitem recuperar os índices históricos em um destino novo, quando necessário.
+Os originais precisam continuar disponíveis na origem. Índices externos de pastas locais apontam para fotografias no computador. Em álbuns do Drive, as prévias e os downloads exigem acesso ao link original.
 
 ## Verificação funcional com fotografias reais
 
-`scripts/validate_app_acceptance.py` executa preparação, buscas, paginação, atualização e remoção de um álbum exclusivo de teste. Para consultar os parâmetros:
+`scripts/validate_app_acceptance.py` executa preparação, buscas, paginação, atualização e remoção de um álbum exclusivo de teste.
+
+Para consultar os parâmetros:
 
 ```powershell
-cd C:\Projeto_de_Pesquisa
-& .\laboratorio\cibir_gpu\Scripts\python.exe scripts\validate_app_acceptance.py --help
+& .\.venv\Scripts\python.exe scripts\validate_app_acceptance.py --help
 ```
 
-Use uma pasta externa de teste, com mais de 50 fotos, uma referência com várias pessoas e os formatos a verificar. Os 62 exemplares do teste anterior estão preservados somente no ZIP, em `Projeto_de_Pesquisa/outputs/acceptance_runs/usuario_20261021/fotos_teste`; extraia apenas essa amostra para uma pasta temporária se quiser repetir o mesmo teste. Forneça essa pasta em `--photo-dir`, um destino novo em `--run-root` e um nome exclusivo em `--album-name`.
+Use uma pasta externa de teste com mais de 50 fotografias, uma referência com várias pessoas e os formatos que deseja verificar. Informe a pasta em `--photo-dir`, um destino novo em `--run-root` e um nome exclusivo em `--album-name`.
 
-Essa amostra não possui JPEG acima do limite normal do decodificador: use `--skip-oversized-jpeg` para registrar explicitamente a ausência dessa prova. O simulador fornece o upload programaticamente; os modelos e as buscas são reais. Os testes funcionais não medem acurácia.
+O teste integrado fornece o upload programaticamente; os modelos e as buscas são reais. A amostra de aceitação anterior não cobre JPEG acima do limite normal do decodificador. Quando essa condição não for testada, registre explicitamente a opção `--skip-oversized-jpeg`.
+
+Os testes funcionais verificam o comportamento da aplicação e não medem acurácia ou validade científica dos resultados.

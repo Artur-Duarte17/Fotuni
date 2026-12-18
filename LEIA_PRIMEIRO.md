@@ -1,20 +1,29 @@
 # Comece por aqui
 
-Esta pasta contém a aplicação Fotuni e seu repositório Git.
+O Fotuni é uma aplicação local de recuperação de fotografias por pessoa e semelhança visual.
 
-Para abrir a interface, no PowerShell:
+## Para executar
+
+1. Leia o [README](README.md).
+2. Confira os requisitos e o procedimento de instalação em [requirements/README.md](requirements/README.md).
+3. Configure o ambiente Python compatível.
+4. Na raiz do repositório, execute:
 
 ```powershell
-cd C:\Projeto_de_Pesquisa
-& .\laboratorio\cibir_gpu\Scripts\python.exe -m streamlit run scripts\app\streamlit_app.py --server.address 127.0.0.1
+& .\.venv\Scripts\python.exe -m streamlit run scripts\app\streamlit_app.py --server.address 127.0.0.1
 ```
 
-Abra **http://127.0.0.1:8501**. Em **Meus álbuns**, adicione a pasta das fotos e aguarde a preparação. Em **Buscar fotos**, envie uma referência e escolha a pessoa. Encerre com **Ctrl+C** no terminal.
+5. Acesse **http://127.0.0.1:8501**.
+6. Em **Meus álbuns**, cadastre uma pasta local de fotografias e prepare os índices.
+7. Em **Buscar fotos**, escolha o álbum, defina o tipo de busca e envie uma imagem de referência.
 
-As instruções completas estão no [README](README.md). O ambiente Python foi mantido em `laboratorio/cibir_gpu`.
+Para encerrar, pressione `Ctrl+C` no terminal.
 
-Monografia: `C:\Projeto_de_Pesquisa_arquivo_local\01_Monografia`.
+## Antes de usar dados reais
 
-Cópia congelada: ZIP privado de 21/10/2026 no arquivo local, identificado pelo commit `e290bcf`. O ZIP e a pesquisa preservada incluem dados restritos e não devem ser enviados ao GitHub.
+- Utilize apenas fotografias com autorização adequada.
+- Não inclua fotografias de crianças em demonstrações ou documentos públicos.
+- Mantenha fotografias, recortes faciais, descritores e índices fora do Git.
+- Leia [dados, modelos e privacidade](docs/dados_modelos_privacidade.md).
 
-Os originais do novo acervo continuam em `C:\Users\Artur\Downloads\Fotos`. Não exiba fotografias de crianças nas demonstrações e documentos.
+A aplicação não faz backup das fotografias originais. Os índices não substituem os arquivos de origem.

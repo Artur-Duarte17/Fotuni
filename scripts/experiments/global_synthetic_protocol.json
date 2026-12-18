@@ -1,0 +1,45 @@
+{
+  "protocol_id": "fotuni-global-synthetic-e55a2b5",
+  "purpose": "Exploratory synthetic benchmark for whole-image retrieval and preprocessing sensitivity",
+  "dataset": {
+    "source": "Procedurally generated RGB drawings created by the experiment script; no external or personal images",
+    "seed": 20261214,
+    "families_per_category": 8,
+    "categories": ["composition", "sequence", "near_duplicate"],
+    "variants_per_family": 4,
+    "query_policy": "variant 0 only; query image IDs are disjoint from gallery image IDs",
+    "gallery_policy": "variants 1-3; 72 images total",
+    "query_count": 24,
+    "relevance": "same category and family; 3 relevant gallery images per query"
+  },
+  "retrieval": {
+    "embedding_normalization": "L2",
+    "similarity": "exact cosine via normalized dot product",
+    "metrics": ["AP over full gallery", "mAP across queries", "Precision@10", "Recall@10", "NDCG@10"],
+    "exclude_query_from_gallery": true
+  },
+  "preprocessing_experiment": {
+    "baseline": "Torchvision ResNet50 IMAGENET1K_V2 weights.transforms()",
+    "alternatives": ["letterbox to 224x224 with ImageNet-mean fill", "stretch directly to 224x224"],
+    "model": "Torchvision ResNet50 IMAGENET1K_V2; classifier removed; 2048-dimensional pooled feature"
+  },
+  "candidate_experiment": {
+    "models": [
+      "Torchvision ResNet50 IMAGENET1K_V2, pooled feature, 2048 dimensions",
+      "DINOv2 ViT-S/14, normalized CLS token, 384 dimensions",
+      "OpenAI CLIP ViT-B/32 image encoder, 512 dimensions"
+    ],
+    "batch_size": 8,
+    "device": "CPU",
+    "preprocessing": "Model-specific inference transforms; DINOv2 uses 256 short-edge resize, center crop 224, ImageNet mean/std"
+  },
+  "acceptance": {
+    "harness": "24 queries and 72 gallery IDs, disjoint query/gallery IDs, finite normalized features, full rankings, and valid metrics in [0,1]",
+    "model_selection": "None; pilot results do not establish a winner or product acceptance threshold",
+    "commercial_release": "Blocked pending separate review of model artifact and training-data rights"
+  },
+  "artifacts": {
+    "repository_outputs": "Scripts, this config, and aggregated report only",
+    "external_outputs": "Generated images, model weights, caches, and raw per-query rankings remain outside the repository"
+  }
+}
