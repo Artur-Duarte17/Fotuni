@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -14,7 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from project_paths import OUTPUTS_DIR
 from retrieval.adapters.manifest import write_run_manifest
 from retrieval.adapters.drive_checkpoint import CHECKPOINT_FILE
-from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, INVENTORY, inventory_paths, list_drive_photos
+from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, INVENTORY, list_drive_photos, read_drive_inventory
 from retrieval.adapters.files import IMAGE_EXTS
 from retrieval.adapters.preparation_progress import update_progress
 
@@ -123,7 +124,8 @@ def prepare(args: argparse.Namespace) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
     inventory = output_dir / INVENTORY if drive_link else None
     if inventory is not None and args.resume_drive and inventory.is_file():
-        if not inventory_paths(inventory):
+        paths, _ = read_drive_inventory(output_dir)
+        if not paths:
             raise ValueError("O inventário salvo do Drive está vazio.")
     elif inventory is not None:
         if os.environ.get("CIBIR_PROGRESS_DIR"):
@@ -131,9 +133,15 @@ def prepare(args: argparse.Namespace) -> int:
         photos = list_drive_photos(drive_link, IMAGE_EXTS, args.max_images)
         if not photos:
             raise ValueError("Nenhuma foto compatível foi encontrada. Confira se o link permite leitura sem login.")
-        pending_inventory = inventory.with_suffix(".tmp")
-        pending_inventory.write_text(json.dumps(photos, ensure_ascii=False), encoding="utf-8")
-        pending_inventory.replace(inventory)
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=output_dir, delete=False) as temporary:
+            pending_inventory = Path(temporary.name)
+            try:
+                json.dump(photos, temporary, ensure_ascii=False)
+                temporary.close()
+                pending_inventory.replace(inventory)
+            finally:
+                temporary.close()
+                pending_inventory.unlink(missing_ok=True)
     checkpoints = [output_dir / stage / CHECKPOINT_FILE for stage in ("face", "global")]
     if not args.resume_drive:
         for checkpoint in checkpoints:

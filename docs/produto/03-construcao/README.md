@@ -27,3 +27,7 @@ Artur escolheu **GitHub Projects** no navegador para acompanhar o trabalho. Um q
 **Definição de concluído.** Fluxo integrado, critérios de aceite verificados e documentação atualizada quando houver mudança de comportamento. Registrar versão, casos executados, resultados e pendências por entrega. Usar contas independentes e fotos sintéticas para verificar o isolamento, a recuperação e a exportação.
 
 **Condição de encerramento.** MVP executável, documentação atualizada, critérios técnicos aprovados e defeitos impeditivos resolvidos. As duas pessoas convidadas entram no marco seguinte.
+
+## Pendência conhecida
+
+**Preparação de álbuns muito grandes no Google Drive.** O Drive pode bloquear downloads por quota antes do fim da indexação. O Fotuni pausa a preparação e mantém o inventário; os checkpoints permitem retomar lotes já persistidos, mas ainda não foi comprovada uma retomada bem-sucedida do álbum completo de 25.932 fotos após a liberação da quota. Registrar uma solução para esse limite como trabalho futuro. Não considerar a indexação completa validada enquanto essa retomada não for demonstrada com dados autorizados.

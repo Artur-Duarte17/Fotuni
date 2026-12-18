@@ -141,15 +141,15 @@ def preparation_command(
         sys.executable,
         str(ROOT / "scripts" / "prepare_collection.py"),
         "--output-dir", str(output_dir),
-        "--collection-name", name,
-        "--device", device,
+        f"--collection-name={name}",
+        f"--device={device}",
     ]
     if drive_link:
-        command.extend(["--drive-link", drive_link])
+        command.append(f"--drive-link={drive_link}")
     else:
-        command.extend(["--input-dir", str(photo_dir)])
+        command.append(f"--input-dir={photo_dir}")
     if max_images is not None:
-        command.extend(["--max-images", str(max_images)])
+        command.append(f"--max-images={max_images}")
     if overwrite:
         command.append("--overwrite")
     return command

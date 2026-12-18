@@ -14,10 +14,12 @@ CHECKPOINT_FILE = ".drive-checkpoint.sqlite3"
 
 
 class DriveCheckpoint:
-    def __init__(self, output: Path, inventory: Path, *, settings: tuple):
-        self.path = output / CHECKPOINT_FILE
+    def __init__(self, output: Path, inventory: bytes, *, settings: tuple):
+        self.path = output.resolve() / CHECKPOINT_FILE
+        if self.path.resolve() != self.path:
+            raise ValueError("O checkpoint do Drive precisa pertencer ao próprio índice.")
         self.signature = hashlib.sha256(
-            inventory.read_bytes() + json.dumps(settings).encode()
+            inventory + json.dumps(settings).encode()
         ).hexdigest()
         self.saved = 0
         self.lengths: dict[str, int] = {}

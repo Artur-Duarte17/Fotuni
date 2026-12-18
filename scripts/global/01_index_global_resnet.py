@@ -21,7 +21,7 @@ from retrieval.adapters.global_model import (
 )
 from project_paths import DATA_DIR, OUTPUTS_DIR
 from retrieval.adapters.drive_checkpoint import DriveCheckpoint
-from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, DriveDownloadPaused, drive_photo_id, inventory_paths, materialize_photo
+from retrieval.adapters.drive_photos import DRIVE_PAUSE_EXIT, DriveDownloadPaused, drive_photo_id, materialize_photo, read_drive_inventory
 from retrieval.adapters.files import (
     list_images,
     load_inventory_image_ids,
@@ -106,8 +106,11 @@ def main() -> int:
     out_dir = args.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    image_paths = (inventory_paths(args.drive_inventory) if args.drive_inventory
-                   else list_images(input_dir, max_images=args.max_images))
+    inventory_data = None
+    if args.drive_inventory:
+        image_paths, inventory_data = read_drive_inventory(out_dir.parent, args.drive_inventory)
+    else:
+        image_paths = list_images(input_dir, max_images=args.max_images)
     if not image_paths:
         print(f"[ERRO] No images found in {input_dir}")
         return 1
@@ -131,8 +134,8 @@ def main() -> int:
     reduced_images = []
     checkpoint = None
     offset = 0
-    if args.drive_inventory:
-        checkpoint = DriveCheckpoint(out_dir, args.drive_inventory,
+    if inventory_data is not None:
+        checkpoint = DriveCheckpoint(out_dir, inventory_data,
                                      settings=("global", args.weights, args.device, args.batch_size))
         groups = {"rows": rows, "failures": failures, "reduced_images": reduced_images}
         checkpoint.restore(groups, embs)

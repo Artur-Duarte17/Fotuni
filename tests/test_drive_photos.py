@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 from tempfile import TemporaryDirectory
@@ -12,7 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from retrieval.adapters.drive_checkpoint import DriveCheckpoint
-from retrieval.adapters.drive_photos import DRIVE_PATH, DriveDownloadPaused, list_drive_photos, materialize_photo
+from retrieval.adapters.drive_photos import (
+    DRIVE_PATH, INVENTORY, DriveDownloadPaused, list_drive_photos,
+    materialize_photo, read_drive_inventory,
+)
 
 
 class DrivePhotosTests(unittest.TestCase):
@@ -61,11 +65,23 @@ class DrivePhotosTests(unittest.TestCase):
                 with materialize_photo(DRIVE_PATH / "photo-file-id" / "Foto.jpg"):
                     self.fail("A quota page must never reach the image decoder.")
 
+    def test_inventory_only_reads_the_albums_own_file(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder)
+            item = f"{DRIVE_PATH.name}/photo-file-id/Foto.JPG"
+            raw = json.dumps([item]).encode()
+            (output / INVENTORY).write_bytes(raw)
+            self.assertEqual(read_drive_inventory(output), ([DRIVE_PATH / "photo-file-id" / "Foto.JPG"], raw))
+            with self.assertRaisesRegex(ValueError, "próprio álbum"):
+                read_drive_inventory(output, output / "another.json")
+            (output / INVENTORY).write_text(json.dumps([f"{item}/../../Foto.JPG"]), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "referência inválida"):
+                read_drive_inventory(output)
+
     def test_restore_only_committed_batches_and_keep_metadata_aligned(self):
         with TemporaryDirectory() as folder:
             output = Path(folder)
-            inventory = output / "inventory.json"
-            inventory.write_text("first inventory", encoding="utf-8")
+            inventory = b"first inventory"
             checkpoint = DriveCheckpoint(output, inventory, settings=("face", "cpu"))
             rows = {"rows": []}
             vectors = []

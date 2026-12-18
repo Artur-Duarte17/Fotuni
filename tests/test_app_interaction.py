@@ -51,6 +51,29 @@ class InteractionTests(unittest.TestCase):
                     for rank in range(1, 26):
                         self.assertEqual(archive.read(f"{rank:04d}_foto.jpg"), f"original {rank}".encode())
 
+    def test_facial_export_splits_originals_into_bounded_parts(self):
+        from app.components import result_photos_zip
+
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            rows = []
+            for rank in range(1, 4):
+                path = folder / f"{rank}.jpg"
+                path.write_bytes(bytes([rank]) * 1000)
+                rows.append({"rank": rank, "image_path": str(path)})
+            results = pd.DataFrame(rows)
+            next_index = 0
+            parts = []
+            while next_index < len(results):
+                archive, next_index, count = result_photos_zip(results, start_index=next_index, max_bytes=1600)
+                parts.append((archive, count))
+            self.assertEqual([count for _, count in parts], [1, 1, 1])
+            for number, (archive_data, _) in enumerate(parts, start=1):
+                self.assertLessEqual(len(archive_data.getbuffer()), 1600)
+                with ZipFile(archive_data) as archive:
+                    self.assertEqual(archive.namelist(), [f"{number:04d}_{number}.jpg"])
+                    self.assertEqual(len(archive.read(archive.namelist()[0])), 1000)
+
     def test_completed_album_monitor_and_search_have_independent_manage_buttons(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)

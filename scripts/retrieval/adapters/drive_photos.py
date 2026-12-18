@@ -14,11 +14,13 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[3]
 DRIVE_PATH = ROOT / "__fotuni_drive__"
+DRIVE_HOST = "drive.google.com"
 INVENTORY = "drive_photos.json"
 MAX_PHOTO_BYTES = 128 * 1024 * 1024
 ID = r"[A-Za-z0-9_-]{10,}"
 FOLDER = re.compile(rf"/drive/(?:u/[0-9]+/)?folders/({ID})/?")
 FILE = re.compile(rf"/file/(?:u/[0-9]+/)?d/({ID})(?:/view)?/?")
+INVENTORY_ENTRY = re.compile(rf'{DRIVE_PATH.name}/({ID})/([^<>:"/\\|?*\x00-\x1f]+)')
 DRIVE_PAUSE_EXIT = 75
 
 
@@ -29,7 +31,7 @@ class DriveDownloadPaused(OSError):
 def folder_id(url: str) -> str:
     parsed = urlsplit(url.strip())
     match = FOLDER.fullmatch(parsed.path)
-    if parsed.scheme != "https" or parsed.netloc != "drive.google.com" or not match:
+    if parsed.scheme != "https" or parsed.netloc != DRIVE_HOST or not match:
         raise ValueError("Cole um link de pasta do Google Drive.")
     return match[1]
 
@@ -71,17 +73,17 @@ def list_drive_photos(link: str, extensions: tuple[str, ...], limit: int | None)
             if current in visited:
                 continue
             visited.add(current)
-            with session.get("https://drive.google.com/embeddedfolderview",
+            with session.get(f"https://{DRIVE_HOST}/embeddedfolderview",
                              params={"id": current}, timeout=(10, 25)) as response:
                 response.raise_for_status()
-                if urlsplit(response.url).hostname != "drive.google.com":
+                if urlsplit(response.url).hostname != DRIVE_HOST:
                     raise OSError("O Drive pediu login. Use um link que permita leitura sem login.")
                 listing = FolderListing()
                 listing.feed(response.content.decode("utf-8"))
             children = []
             for href, name in listing.entries:
                 location = urlsplit(href)
-                if location.netloc != "drive.google.com":
+                if location.netloc != DRIVE_HOST:
                     continue
                 folder = FOLDER.fullmatch(location.path)
                 if folder:
@@ -97,11 +99,21 @@ def list_drive_photos(link: str, extensions: tuple[str, ...], limit: int | None)
     return list(photos.values())
 
 
-def inventory_paths(inventory: Path) -> list[Path]:
-    paths = [ROOT / item for item in json.loads(inventory.read_text(encoding="utf-8"))]
-    if not all(drive_photo_id(path) for path in paths):
-        raise ValueError("O inventário contém uma referência inválida do Drive.")
-    return paths
+def read_drive_inventory(album_dir: Path, requested: Path | None = None) -> tuple[list[Path], bytes]:
+    inventory = album_dir.resolve() / INVENTORY
+    if (requested is not None and requested.absolute() != inventory) or inventory.resolve() != inventory:
+        raise ValueError("Use o inventário do Drive que pertence ao próprio álbum.")
+    raw_inventory = inventory.read_bytes()
+    entries = json.loads(raw_inventory)
+    if not isinstance(entries, list):
+        raise ValueError("O inventário do Drive precisa conter uma lista de fotos.")
+    paths = []
+    for entry in entries:
+        match = INVENTORY_ENTRY.fullmatch(entry) if isinstance(entry, str) else None
+        if match is None or match[2] != match[2].strip(" .") or not match[2]:
+            raise ValueError("O inventário contém uma referência inválida do Drive.")
+        paths.append(DRIVE_PATH / match[1] / match[2])
+    return paths, raw_inventory
 
 
 def drive_photo_id(path: Path) -> str | None:

@@ -138,6 +138,8 @@ def start_album_preparation(
             if not drive_link or marker.get("drive_link") != drive_link or marker.get("max_images") != max_images:
                 raise ValueError("A preparação pendente do Drive não foi encontrada.")
             device = marker.get("device") or device
+            if device not in {"cpu", "cuda"}:
+                raise ValueError("Dispositivo inválido no estado salvo da preparação.")
         album_store.begin_preparation(photo_dir, output_dir, name, drive_link=drive_link,
                                       max_images=max_images, device=device)
         command = album_store.preparation_command(photo_dir, output_dir, name.strip(), device, overwrite,
@@ -149,6 +151,7 @@ def start_album_preparation(
             with (output_dir / LOG_FILE).open("a" if resume else "w", encoding="utf-8") as log:
                 _children[output_dir] = subprocess.Popen(
                     command, cwd=album_store.ROOT, stdout=log, stderr=subprocess.STDOUT,
+                    shell=False,
                     env={**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
                          "CIBIR_PROGRESS_DIR": str(output_dir)},
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
